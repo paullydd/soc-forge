@@ -6,7 +6,7 @@ The current portfolio package (v3.7.0) is centered on a local analyst web UI wit
 
 ## What This Project Demonstrates
 
-- Event ingestion and normalization from structured security logs (Windows Security events, Sysmon-style process telemetry, EVTX, Linux SSH auth logs, Linux auditd, nginx access logs), via the CLI or a direct browser upload in the web UI
+- Event ingestion and normalization from structured security logs (Windows Security events, Sysmon-style process telemetry, EVTX, Linux SSH auth logs, Linux auditd, nginx access logs), via the CLI or single-file and multi-file browser uploads with preflight diagnostics
 - YAML-based detection rules with explicit MITRE ATT&CK mappings, covering 12 of 14 Enterprise tactics across 32 rules
 - Alert correlation across related events and entities, including multi-stage correlation chains (for example, external initial access followed by discovery activity)
 - Case creation, risk scoring, and case quality briefs with executive summaries, findings, evidence rationale, and containment guidance

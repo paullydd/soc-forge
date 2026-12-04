@@ -665,6 +665,10 @@ button.command-metric:hover { background: var(--surface-interactive); border-col
 .ingest-result.has-error { border-color: var(--danger); }
 .ingest-result details { margin-top: 8px; }
 .ingest-result li { margin: 6px 0; color: var(--muted); }
+.ingest-file-formats { display: grid; gap: 8px; margin-top: 10px; }
+.ingest-file-row { display: grid; grid-template-columns: minmax(140px, 1fr) auto minmax(180px, 1fr); align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.ingest-file-row span { overflow-wrap: anywhere; }
+@media (max-width: 680px) { .ingest-file-row { grid-template-columns: 1fr; } }
 .compact-search { width: min(230px, 32vw) !important; }
 .compact-empty { min-height: 130px; }
 

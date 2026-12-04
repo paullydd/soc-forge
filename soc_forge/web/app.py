@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import argparse
 import base64
+from email.parser import BytesParser
+from email.policy import default as email_policy
 import hmac
 import json
 import mimetypes
 import ipaddress
 import os
 import tempfile
+import uuid
 from collections import Counter
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -126,6 +129,7 @@ from soc_forge.pipeline import (
     NGINX_ACCESS_LOG_FORMAT,
     AnalysisOptions,
     InputLoadError,
+    load_events_with_diagnostics,
     run_analysis,
     run_analysis_for_events,
 )
@@ -456,6 +460,7 @@ UPLOAD_FORMAT_OVERRIDES = {
     "evtx",
 } | UPLOAD_TEXT_LOG_FORMATS
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_BUNDLE_FILES = 10
 
 
 class IngestUploadError(ValueError):
@@ -469,6 +474,162 @@ class IngestUploadError(ValueError):
         super().__init__(message)
         self.status = status
         self.diagnostics = diagnostics or []
+
+
+def parse_ingest_bundle(body: bytes, content_type: str) -> List[Dict[str, Any]]:
+    """Parse a bounded browser multipart bundle and its per-file formats."""
+    envelope = (
+        b"MIME-Version: 1.0\r\nContent-Type: "
+        + content_type.encode("ascii", errors="ignore")
+        + b"\r\n\r\n"
+        + body
+    )
+    message = BytesParser(policy=email_policy).parsebytes(envelope)
+    if not message.is_multipart():
+        raise IngestUploadError("Upload must use multipart form data.")
+
+    formats: List[str | None] | None = None
+    files: Dict[int, Dict[str, Any]] = {}
+    for part in message.iter_parts():
+        if part.get_content_disposition() != "form-data":
+            continue
+        field_name = part.get_param("name", header="content-disposition") or ""
+        if field_name == "formats":
+            try:
+                raw_formats = json.loads(part.get_content())
+            except (json.JSONDecodeError, TypeError) as exc:
+                raise IngestUploadError("File format metadata is invalid.") from exc
+            if not isinstance(raw_formats, list):
+                raise IngestUploadError("File format metadata must be a list.")
+            formats = [str(item) if item else None for item in raw_formats]
+            continue
+
+        if not field_name.startswith("file_"):
+            continue
+        try:
+            index = int(field_name.removeprefix("file_"))
+        except ValueError as exc:
+            raise IngestUploadError("Bundle file field is invalid.") from exc
+        raw_filename = part.get_filename()
+        if raw_filename is None or index < 0 or index >= MAX_BUNDLE_FILES or index in files:
+            raise IngestUploadError("Bundle contains an invalid or duplicate file entry.")
+        filename = sanitize_upload_filename(raw_filename)
+        files[index] = {
+            "filename": filename,
+            "content": part.get_payload(decode=True) or b"",
+        }
+
+    if not files or formats is None or len(files) != len(formats):
+        raise IngestUploadError("Bundle must include files and matching format selections.")
+    if sorted(files) != list(range(len(files))):
+        raise IngestUploadError("Bundle file indexes must be consecutive.")
+
+    bundle = []
+    for index in range(len(files)):
+        item = files[index]
+        input_format = formats[index]
+        if input_format is not None and input_format not in UPLOAD_FORMAT_OVERRIDES:
+            raise IngestUploadError(f"Unsupported format for '{item['filename']}'.")
+        if (
+            Path(item["filename"]).suffix.lower() in UPLOAD_TEXT_LOG_SUFFIXES
+            and input_format not in UPLOAD_TEXT_LOG_FORMATS
+        ):
+            raise IngestUploadError(
+                f"Choose a log format for '{item['filename']}': Linux SSH auth log, Linux auditd, or nginx access log."
+            )
+        item["input_format"] = input_format
+        bundle.append(item)
+    return bundle
+
+
+def analyze_ingest_bundle(
+    files: List[Dict[str, Any]],
+    out_dir: Path,
+    *,
+    preview: bool,
+) -> Dict[str, Any] | ScenarioWorkspace:
+    """Combine normalized events from multiple sources into one pipeline run."""
+    with tempfile.TemporaryDirectory(prefix="soc-forge-ingest-bundle-") as temp_dir:
+        temp_root = Path(temp_dir)
+        events: List[Dict[str, Any]] = []
+        diagnostics: List[Dict[str, Any]] = []
+        file_summaries: List[Dict[str, Any]] = []
+
+        for index, item in enumerate(files):
+            filename = item["filename"]
+            input_path = temp_root / f"{index:02d}-{filename}"
+            input_path.write_bytes(item["content"])
+            try:
+                file_events, file_diagnostics = load_events_with_diagnostics(
+                    input_path,
+                    input_format=item.get("input_format"),
+                )
+            except InputLoadError as exc:
+                diagnostics.extend({**diagnostic, "source_file": filename} for diagnostic in exc.diagnostics)
+                raise IngestUploadError(
+                    f"Could not parse '{filename}': {exc}", status=422, diagnostics=diagnostics
+                ) from exc
+            if not file_events:
+                diagnostics.extend({**diagnostic, "source_file": filename} for diagnostic in file_diagnostics)
+                raise IngestUploadError(
+                    f"No events were loaded from '{filename}'. Check its selected format.",
+                    status=422,
+                    diagnostics=diagnostics,
+                )
+            diagnostics.extend({**diagnostic, "source_file": filename} for diagnostic in file_diagnostics)
+            events.extend(
+                {
+                    **event,
+                    "source_file": filename,
+                    "source_format": item.get("input_format") or "auto-detect",
+                }
+                for event in file_events
+            )
+            file_summaries.append({"filename": filename, "event_count": len(file_events)})
+
+        result = run_analysis_for_events(
+            AnalysisOptions(
+                events=events,
+                input_name="Multi-file telemetry bundle",
+                case_input_name="Multi-file telemetry bundle",
+                output_dir=(temp_root / "analysis") if preview else out_dir,
+                write_outputs=not preview,
+                write_report=not preview,
+                ingest_diagnostics=diagnostics,
+            )
+        )
+        if preview:
+            severities = Counter(
+                str(alert.get("severity") or "unknown").lower()
+                for alert in result.alerts
+            )
+            return {
+                "filename": f"{len(files)} files",
+                "files": file_summaries,
+                "event_count": result.event_count,
+                "alert_count": len(result.alerts),
+                "case_count": len(result.cases),
+                "rule_count": result.rule_count,
+                "alerts_by_severity": dict(sorted(severities.items())),
+                "diagnostics": result.ingest_diagnostics,
+            }
+
+        bundle_id = uuid.uuid4().hex
+        bundle_dir = out_dir / "uploads" / "bundles" / bundle_id
+        bundle_dir.mkdir(parents=True, exist_ok=False)
+        for index, item in enumerate(files):
+            stored_name = f"{index:02d}-{item['filename']}"
+            (bundle_dir / stored_name).write_bytes(item["content"])
+            file_summaries[index]["stored_path"] = str(
+                Path("uploads") / "bundles" / bundle_id / stored_name
+            )
+
+        workspace = load_workspace(out_dir)
+        workspace["active_scenario"] = None
+        workspace["scenario_label"] = f"{len(files)} uploaded files"
+        workspace["generated_event_count"] = result.event_count
+        workspace["ingested_files"] = file_summaries
+        return ScenarioWorkspace(workspace, result)
 
 
 def sanitize_upload_filename(raw_filename: str) -> str:
@@ -1282,6 +1443,56 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
     def request_content_type(self) -> str:
         return str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
 
+    def _handle_ingest_bundle(self, parsed, *, preview: bool = False) -> None:
+        if self.request_content_type() != "multipart/form-data":
+            self.send_json_error("Multi-file uploads must use multipart form data.", status=400)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length <= 0:
+            self.send_json_error(
+                "Content-Length header is required and must be a positive integer.", status=400
+            )
+            return
+        if length > MAX_UPLOAD_BYTES:
+            self.send_json_error("Bundle upload exceeds the 50 MB limit.", status=413)
+            return
+
+        body = self.rfile.read(length)
+        try:
+            files = parse_ingest_bundle(body, str(self.headers.get("Content-Type") or ""))
+            if sum(len(item["content"]) for item in files) > MAX_UPLOAD_BYTES:
+                self.send_json_error("Bundle upload exceeds the 50 MB limit.", status=413)
+                return
+            result = analyze_ingest_bundle(files, self.out_dir, preview=preview)
+        except IngestUploadError as exc:
+            payload: Dict[str, Any] = {"error": str(exc)}
+            if exc.diagnostics:
+                payload["diagnostics"] = exc.diagnostics
+            self.send_json(payload, status=exc.status)
+            return
+        except Exception as exc:
+            print(f"[soc-forge-web] Unable to analyze telemetry bundle: {type(exc).__name__}: {exc}")
+            self.send_json_error("Unable to analyze telemetry bundle.", status=500)
+            return
+
+        if preview:
+            self.send_json(result)
+            return
+        self.server.active_analysis_result = getattr(  # type: ignore[attr-defined]
+            result, "analysis_result", None
+        )
+        self.send_json({
+            "files": result.get("ingested_files", []),
+            "event_count": result.get("generated_event_count", 0),
+            "diagnostics": getattr(
+                getattr(result, "analysis_result", None), "ingest_diagnostics", []
+            ),
+            "workspace": result,
+        })
+
     def _handle_ingest(self, parsed, *, preview: bool = False) -> None:
         raw_filename = self.headers.get("X-Filename") or ""
         try:
@@ -1426,6 +1637,10 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
 
         if path in {"/api/ingest", "/api/ingest/preview"}:
             self._handle_ingest(parsed, preview=path.endswith("/preview"))
+            return
+
+        if path in {"/api/ingest/bundle", "/api/ingest/bundle/preview"}:
+            self._handle_ingest_bundle(parsed, preview=path.endswith("/preview"))
             return
 
         segments = self.investigation_segments(path)
