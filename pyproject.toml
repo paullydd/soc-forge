@@ -17,6 +17,13 @@ dependencies = [
   "defusedxml>=0.7.1,<0.8",
 ]
 
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "build>=1.2",
+  "twine>=5.0",
+]
+
 [project.scripts]
 soc-forge = "soc_forge.cli:main"
 soc-forge-web = "soc_forge.web.app:main"

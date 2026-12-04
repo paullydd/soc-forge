@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CALLER_DIR="$PWD"
+ROOT="${SOC_FORGE_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "$ROOT"
+
+if [[ -n "${SOC_FORGE_PYTHON:-}" ]]; then
+  PYTHON="$SOC_FORGE_PYTHON"
+elif [[ -x "$ROOT/.venv/bin/python" ]]; then
+  PYTHON="$ROOT/.venv/bin/python"
+else
+  PYTHON="$(command -v python3 || true)"
+fi
+
+if [[ -z "$PYTHON" || ! -x "$PYTHON" ]]; then
+  echo "Python 3 was not found. Set SOC_FORGE_PYTHON to your interpreter." >&2
+  exit 127
+fi
+
+usage() {
+  cat <<'EOF'
+SOC-Forge project and cybersecurity helpers
+
+Usage: soc <command> [arguments]
+
+Project commands:
+  setup                         Create .venv and install development dependencies
+  doctor                        Diagnose Python, project, and optional tool setup
+  web [args...]                 Start the local SOC-Forge web UI (default port 8765)
+  analyze FILE [args...]        Analyze a telemetry file with SOC-Forge
+  demo [scenario]               Generate and analyze attack_chain or detection_lab
+  test [pytest args...]          Run the test suite
+  check                         Check Python syntax and whitespace
+  coverage                      Show bundled rule coverage
+  quality                       Run detection rule quality checks
+  build                         Build and validate wheel and source distributions
+  version                       Show SOC-Forge version
+  release prepare|check|tag     Prepare and validate a release; tagging is explicit
+
+Defensive lab helpers:
+  scan PRIVATE_IP_OR_CIDR        Nmap top-100 TCP service scan of a private lab target
+  pcap FILE                     Show protocol hierarchy from a PCAP with tshark
+
+Examples:
+  soc web
+  soc analyze auth.log --format linux-auth-log
+  soc demo attack_chain
+  soc scan 192.168.128.3
+  soc pcap captures/lab.pcap
+  soc release prepare patch
+EOF
+}
+
+resolve_path() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s/%s\n' "$CALLER_DIR" "$1" ;;
+  esac
+}
+
+command_name="${1:-help}"
+if [[ $# -gt 0 ]]; then shift; fi
+
+case "$command_name" in
+  help|-h|--help)
+    usage
+    ;;
+  setup)
+    if [[ ! -x "$ROOT/.venv/bin/python" ]]; then
+      "$PYTHON" -m venv "$ROOT/.venv"
+    fi
+    "$ROOT/.venv/bin/python" -m pip install -e '.[dev]'
+    echo "Development environment ready. Activate it with: source .venv/bin/activate"
+    ;;
+  doctor)
+    failed=0
+    printf 'Repository: %s\n' "$ROOT"
+    printf 'Interpreter: %s\n' "$PYTHON"
+    "$PYTHON" --version
+    if [[ -x "$ROOT/.venv/bin/python" ]]; then
+      echo "Project virtual environment: present"
+    else
+      echo "Project virtual environment: missing (run ./scripts/soc setup)"
+      failed=1
+    fi
+    if git -C "$ROOT" rev-parse --abbrev-ref HEAD >/dev/null 2>&1; then
+      branch="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
+      if [[ -z "$(git -C "$ROOT" status --porcelain)" ]]; then state="clean"; else state="has changes"; fi
+      printf 'Git: %s (%s)\n' "$branch" "$state"
+    else
+      echo "Git: unavailable"
+    fi
+    if "$PYTHON" -c 'import soc_forge, jinja2, yaml; print("SOC-Forge and core dependencies: available")' 2>/dev/null; then
+      :
+    else
+      echo "SOC-Forge or a core dependency is unavailable; run ./scripts/soc setup"
+      failed=1
+    fi
+    for module in pytest build twine; do
+      if "$PYTHON" -c "import $module" >/dev/null 2>&1; then
+        printf '%s: available\n' "$module"
+      else
+        printf '%s: missing (run ./scripts/soc setup)\n' "$module"
+        failed=1
+      fi
+    done
+    for tool in nmap tshark; do
+      if command -v "$tool" >/dev/null 2>&1; then
+        printf '%s: available\n' "$tool"
+      else
+        printf '%s: optional, not installed\n' "$tool"
+      fi
+    done
+    if [[ "$failed" -ne 0 ]]; then exit 1; fi
+    echo "Developer environment looks ready."
+    ;;
+  web)
+    if [[ $# -eq 0 ]]; then set -- --port 8765; fi
+    exec "$PYTHON" -m soc_forge.web.app "$@"
+    ;;
+  analyze)
+    if [[ $# -lt 1 ]]; then echo "Usage: soc analyze FILE [soc-forge options...]" >&2; exit 2; fi
+    input_path="$(resolve_path "$1")"
+    shift
+    exec "$PYTHON" -m soc_forge.cli --input "$input_path" "$@"
+    ;;
+  demo)
+    scenario="${1:-attack_chain}"
+    case "$scenario" in attack_chain|detection_lab) ;; *) echo "Choose attack_chain or detection_lab." >&2; exit 2 ;; esac
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    events_path="$ROOT/out/demos/${scenario}-${stamp}.jsonl"
+    mkdir -p "$(dirname -- "$events_path")"
+    "$PYTHON" -m soc_forge.cli --simulate "$scenario" --sim-output "$events_path"
+    exec "$PYTHON" -m soc_forge.cli --input "$events_path"
+    ;;
+  test)
+    exec "$PYTHON" -m pytest -q "$@"
+    ;;
+  check)
+    git diff --check
+    git diff --cached --check
+    "$PYTHON" -m compileall -q soc_forge
+    echo "Whitespace and Python syntax checks passed."
+    ;;
+  coverage)
+    exec "$PYTHON" -m soc_forge.cli --coverage
+    ;;
+  quality)
+    exec "$PYTHON" -m soc_forge.cli --rule-quality
+    ;;
+  build)
+    if ! "$PYTHON" -c 'import build, twine' >/dev/null 2>&1; then
+      echo "Build tools are missing. Run ./scripts/soc setup first." >&2
+      exit 127
+    fi
+    "$PYTHON" -m build
+    exec "$PYTHON" -m twine check dist/*
+    ;;
+  version)
+    exec "$PYTHON" -m soc_forge.cli --version
+    ;;
+  release)
+    exec "$PYTHON" "$ROOT/scripts/release.py" "$@"
+    ;;
+  scan)
+    if [[ $# -ne 1 ]]; then echo "Usage: soc scan PRIVATE_IP_OR_CIDR" >&2; exit 2; fi
+    target="$1"
+    if ! "$PYTHON" - "$target" <<'PY'
+import ipaddress
+import sys
+
+try:
+    network = ipaddress.ip_network(sys.argv[1], strict=False)
+except ValueError:
+    print("Use a private IP address or CIDR range for your authorized lab.", file=sys.stderr)
+    raise SystemExit(1)
+if not (network.is_private or network.is_loopback or network.is_link_local):
+    print("This helper only scans private, loopback, or link-local targets.", file=sys.stderr)
+    raise SystemExit(1)
+PY
+    then exit 2; fi
+    if ! command -v nmap >/dev/null 2>&1; then echo "nmap is not installed." >&2; exit 127; fi
+    safe_target="${target//\//_}"
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    output_base="$ROOT/out/scans/${stamp}-${safe_target}"
+    mkdir -p "$ROOT/out/scans"
+    exec nmap -sT -sV --top-ports 100 --open --reason -oA "$output_base" "$target"
+    ;;
+  pcap)
+    if [[ $# -ne 1 ]]; then echo "Usage: soc pcap FILE" >&2; exit 2; fi
+    capture="$(resolve_path "$1")"
+    if [[ ! -f "$capture" ]]; then echo "Capture file not found: $capture" >&2; exit 2; fi
+    if ! command -v tshark >/dev/null 2>&1; then echo "tshark is not installed." >&2; exit 127; fi
+    exec tshark -r "$capture" -q -z io,phs
+    ;;
+  *)
+    echo "Unknown command: $command_name" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

@@ -2,7 +2,7 @@ const queryWorkbench = { filters: {}, revision: null };
 const queryFilterFields = [
   ['start_time', 'Start time'], ['end_time', 'End time'],
   ['entry_type', 'Entry type'], ['host', 'Host'], ['user', 'User'],
-  ['ip', 'IP'], ['process', 'Process'], ['rule_id', 'Rule ID'],
+  ['ip', 'IP'], ['process', 'Process'], ['source_file', 'Source file'], ['rule_id', 'Rule ID'],
   ['attack_tactic', 'ATT&CK tactic'],
   ['attack_technique', 'ATT&CK technique'], ['severity', 'Severity'],
   ['evidence_classification', 'Evidence classification'],
@@ -154,10 +154,13 @@ function renderQueryTimeline(payload) {
 function queryTimelineRow(entry, untimed = false) {
   const row = queryNode('button', 'workbench-row');
   row.type = 'button';
+  const sourceFiles = asArray(entry.source_files).length ? asArray(entry.source_files) : (entry.source_file ? [entry.source_file] : []);
+  const sourceFormats = asArray(entry.source_formats).length ? asArray(entry.source_formats) : (entry.source_format ? [entry.source_format] : []);
   row.append(
     queryNode('strong', '', `${untimed ? 'Untimed' : entry.timestamp} | ${entry.entry_type} | ${entry.title}`),
     queryNode('span', 'muted', [entry.context_kind, entry.host, entry.user, entry.rule_id, ...asArray(entry.case_ids)].filter(Boolean).join(' | ')),
   );
+  if (sourceFiles.length) row.append(queryNode('span', 'muted', `Source${sourceFiles.length === 1 ? '' : 's'}: ${sourceFiles.join(', ')}${sourceFormats.length ? ` · ${sourceFormats.join(', ')}` : ''}`));
   if (entry.evidence_classification) row.append(queryNode('span', 'pill', `Analyst evidence: ${entry.evidence_classification}`));
   if (asArray(entry.hypothesis_overlays).length) row.append(queryNode('span', 'pill', 'Hypothesis overlay'));
   if (asArray(entry.sensitive_fields).length) row.append(queryNode('span', 'evidence-warning', 'Sensitive fields present'));
@@ -170,9 +173,12 @@ async function openQueryEntry(entryId) {
   const target = $('#workbenchContent');
   target.replaceChildren(queryNode('h4', '', 'Timeline Entry Details'));
   const entry = payload.entry;
+  const sourceFiles = asArray(entry.source_files).length ? asArray(entry.source_files) : (entry.source_file ? [entry.source_file] : []);
+  const sourceFormats = asArray(entry.source_formats).length ? asArray(entry.source_formats) : (entry.source_format ? [entry.source_format] : []);
   [
     ['Entry ID', entry.entry_id], ['Timestamp', entry.timestamp || 'Untimed'],
     ['Type', entry.entry_type], ['Source ID', entry.source_id],
+    ['Source file(s)', sourceFiles.join(', ')], ['Source format(s)', sourceFormats.join(', ')],
     ['Source analysis ID', entry.source_analysis_id],
     ['Cases', asArray(entry.case_ids).join(', ') || 'None'],
     ['Title', entry.title], ['Summary', entry.summary], ['Host', entry.host],

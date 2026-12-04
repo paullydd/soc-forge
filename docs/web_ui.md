@@ -193,9 +193,13 @@ review the canonical chronology or browse normalized entities. Timed and
 untimed entries are separate. Entry type, severity, and evidence classification
 use controlled browser selections. Data-dependent host, user, IP, process, rule
 ID, ATT&CK tactic, ATT&CK technique, hypothesis ID, and case ID filters remain
-text inputs, while the server remains authoritative for validation of every
-filter. Multiple filters use shared AND semantics and remain only in browser
-memory.
+text inputs. Source file is also available as an exact-match filter. The server
+remains authoritative for validation of every filter. Multiple filters use
+shared AND semantics and remain only in browser memory. Events and single-event
+detections from multi-file uploads show their source filename and format in the
+timeline and entry details. Aggregate detections show the set of contributing
+files. Correlation or case entries without direct file-level evidence leave
+those fields empty; analysts can inspect the linked event and alert entries.
 
 Entity pivots expose events, alerts, cases, evidence, hypotheses, related
 entities, and the entity timeline. Relationship reasons come directly from the

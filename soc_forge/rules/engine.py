@@ -474,6 +474,12 @@ def _build_alert(rule: Rule, event: Dict[str, Any]) -> Dict[str, Any]:
             "tags": getattr(rule, "tags", []) or [],
         },
     }
+    # A non-aggregate rule matches this exact event. Aggregate alerts receive
+    # their complete file set from the aggregate window below.
+    if not rule.aggregate:
+        for field in ("source_file", "source_format"):
+            if event.get(field):
+                alert[field] = event[field]
     _apply_score_modifiers(alert, event, rule)
     return alert
 
@@ -522,12 +528,17 @@ def run_rules(events: List[Dict[str, Any]], rules: List[Rule]) -> List[Dict[str,
             window_minutes = int(rule.aggregate["window_minutes"])
             threshold = int(distinct_config["gte"])
             window = aggregate_windows[rule.id][group_key]
-            window.append((timestamp, distinct_value))
+            window.append((
+                timestamp,
+                distinct_value,
+                ev.get("source_file"),
+                ev.get("source_format"),
+            ))
             cutoff = timestamp - timedelta(minutes=window_minutes)
             while window and window[0][0] < cutoff:
                 window.popleft()
 
-            distinct_values = {value for _, value in window}
+            distinct_values = {value for _, value, _, _ in window}
             if len(distinct_values) < threshold:
                 aggregate_active[rule.id].discard(group_key)
                 continue
@@ -539,6 +550,12 @@ def run_rules(events: List[Dict[str, Any]], rules: List[Rule]) -> List[Dict[str,
             details = alert["details"]
             details[f"distinct_{distinct_field}_count"] = len(distinct_values)
             details["window_minutes"] = window_minutes
+            source_files = sorted({source_file for _, _, source_file, _ in window if source_file})
+            source_formats = sorted({source_format for _, _, _, source_format in window if source_format})
+            if source_files:
+                details["source_files"] = source_files
+            if source_formats:
+                details["source_formats"] = source_formats
             alerts.append(alert)
 
     return alerts

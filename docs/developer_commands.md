@@ -1,0 +1,118 @@
+# SOC-Forge Developer and Defensive Lab Commands
+
+The `scripts/soc` helper uses the repository's `.venv` when present, then falls
+back to `python3`. Setup is explicit: it creates `.venv` and installs the
+project's runtime and developer dependencies. It does not alter your shell
+setup.
+
+From the repository root, create the development environment and check it:
+
+```bash
+./scripts/soc setup
+./scripts/soc doctor
+```
+
+`setup` is safe to rerun. It installs the editable project with the `dev` extra
+(`pytest`, `build`, and `twine`) into `.venv`. Then use the workflow commands:
+
+```bash
+./scripts/soc help
+./scripts/soc web
+./scripts/soc analyze samples/linux/auth.log --format linux-auth-log
+./scripts/soc demo attack_chain
+./scripts/soc test
+./scripts/soc check
+./scripts/soc coverage
+./scripts/soc quality
+./scripts/soc build
+```
+
+`doctor` reports the selected interpreter, virtual environment, imports,
+developer tools, Git state, and optional Nmap/tshark availability. It exits
+with an error when required development setup is missing. Nmap and tshark are
+optional unless you use the corresponding lab helpers.
+
+To use the shorter `soc` command in Bash or Zsh, source the helper from the
+repository:
+
+```bash
+source scripts/soc-env.sh
+soc help
+```
+
+To load it automatically in future Zsh sessions, add this line to `~/.zshrc`
+and open a new terminal:
+
+```bash
+source ~/Cyber/Projects/soc-forge/scripts/soc-env.sh
+```
+
+## Defensive Lab Helpers
+
+`soc scan` accepts only private, loopback, or link-local IP addresses and CIDR
+ranges. It runs a TCP connect scan with service detection on the top 100 ports
+and saves Nmap output under `out/scans/` (already ignored by Git). Use it only
+against systems you own or are authorized to assess.
+
+```bash
+soc scan 192.168.128.3
+soc scan 192.168.128.0/24
+```
+
+`soc pcap` reads a capture and prints its protocol hierarchy with `tshark`:
+
+```bash
+soc pcap captures/lab.pcap
+```
+
+Both tools require the matching system utility (`nmap` or `tshark`) to be
+installed. SOC-Forge's own ingestion and analysis commands do not require them.
+
+## Release Workflow
+
+Start with a clean working tree and commit the feature work. Prepare the next
+patch, minor, or major version:
+
+```bash
+soc release prepare patch
+soc release prepare minor
+soc release prepare major
+soc release status
+```
+
+`soc release status` is a read-only snapshot of the current package version,
+version-reference synchronization, local version tags, commits since the latest
+tag, and working-tree state. It does not fetch from the remote, so fetch first
+if you also need to compare against newly published remote tags.
+
+You can also pass an explicit higher version, such as `soc release prepare 3.8.0`.
+The helper updates the version references in package metadata, runtime metadata,
+web UI, CI, release tests, README, and current-facing docs. It adds a draft
+`RELEASE_NOTES.md` section based on commit subjects since the latest release
+commit. Review that text before publishing.
+
+Then run the checks and build the package:
+
+```bash
+soc test
+soc check
+soc build
+soc release check
+```
+
+Commit the reviewed release prep. Once ready, create a local annotated tag and
+push it deliberately:
+
+```bash
+soc release tag
+git push origin main --tags
+```
+
+`release prepare` does not run tests, commit, tag, push, or publish. `release
+tag` requires synchronized version references and a clean tree. Nothing is
+uploaded until you push the tag. Pushing `vX.Y.Z` starts the release workflow,
+which checks the version and notes, runs the test suite, builds and validates
+the distributions, and creates a **draft GitHub Release** with the notes and
+artifacts attached. Review the draft in GitHub and publish it there. If the
+workflow is rerun for an existing draft, it refreshes the notes and assets; it
+refuses to change an already published release.

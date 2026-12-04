@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import fields, replace
 from datetime import datetime, timezone
 from typing import Mapping, Tuple
@@ -119,6 +120,14 @@ class InvestigationTimelineService:
                     ip=values.get("source_ip"),
                     process=values.get("process"),
                     service=values.get("service"),
+                    source_file=values.get("source_file"),
+                    source_format=values.get("source_format"),
+                    source_files=self._source_values(
+                        values.get("source_files"), values.get("source_file")
+                    ),
+                    source_formats=self._source_values(
+                        values.get("source_formats"), values.get("source_format")
+                    ),
                     rule_id=candidate.rule_id,
                     severity=values.get("severity"),
                     attack_tactic=candidate.tactic,
@@ -369,11 +378,33 @@ class InvestigationTimelineService:
             for actual, expected in exact
         ):
             return False
+        if filters.source_file:
+            source_files = entry.source_files or (
+                (entry.source_file,) if entry.source_file else ()
+            )
+            if not any(
+                str(source).casefold() == filters.source_file.casefold()
+                for source in source_files
+            ):
+                return False
         if filters.hypothesis_id and filters.hypothesis_id not in entry.related_hypothesis_ids:
             return False
         if filters.case_id and filters.case_id not in entry.case_ids:
             return False
         return True
+
+    @staticmethod
+    def _source_values(value: str | None, fallback: str | None) -> Tuple[str, ...]:
+        if value:
+            try:
+                parsed = json.loads(value)
+            except (TypeError, json.JSONDecodeError):
+                parsed = None
+            if isinstance(parsed, list):
+                return tuple(sorted({str(item) for item in parsed if str(item)}))
+            if isinstance(parsed, str) and parsed:
+                return (parsed,)
+        return (fallback,) if fallback else ()
 
     @staticmethod
     def _entity_matches(kind: str, expected: str, actual: str) -> bool:

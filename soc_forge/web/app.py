@@ -1247,6 +1247,7 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
             "user",
             "ip",
             "process",
+            "source_file",
             "rule_id",
             "attack_tactic",
             "attack_technique",

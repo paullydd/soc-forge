@@ -41,6 +41,7 @@ TIMELINE_FILTER_FIELDS = frozenset(
         "user",
         "ip",
         "process",
+        "source_file",
         "rule_id",
         "attack_tactic",
         "attack_technique",
@@ -118,6 +119,10 @@ class InvestigationTimelineEntry:
     ip: str | None = None
     process: str | None = None
     service: str | None = None
+    source_file: str | None = None
+    source_format: str | None = None
+    source_files: Tuple[str, ...] = ()
+    source_formats: Tuple[str, ...] = ()
     rule_id: str | None = None
     severity: str | None = None
     attack_tactic: str | None = None
@@ -149,6 +154,7 @@ class InvestigationTimelineFilters:
     user: str | None = None
     ip: str | None = None
     process: str | None = None
+    source_file: str | None = None
     rule_id: str | None = None
     attack_tactic: str | None = None
     attack_technique: str | None = None

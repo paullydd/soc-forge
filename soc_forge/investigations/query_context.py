@@ -145,7 +145,10 @@ class InvestigationQueryContext:
                 field.field_name: field.value
                 for field in details.fields
                 if field.field_name
-                in {"host", "user", "source_ip", "process", "service", "severity"}
+                in {
+                    "host", "user", "source_ip", "process", "service", "severity",
+                    "source_file", "source_format", "source_files", "source_formats",
+                }
             }
             entities = list(self._candidate_entities(candidate, values))
             if candidate.rule_id:

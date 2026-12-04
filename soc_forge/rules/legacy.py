@@ -28,25 +28,32 @@ def detect_bruteforce(events, threshold=8, window_minutes=10, severity="high", s
         ts = parse_ts(ev["timestamp"])
 
         dq = buckets[ip]
-        dq.append(ts)
+        dq.append((ts, ev.get("source_file"), ev.get("source_format")))
 
         # pop old
-        while dq and (ts - dq[0]) > window:
+        while dq and (ts - dq[0][0]) > window:
             dq.popleft()
 
         if len(dq) == threshold:
+            details = {
+                "ip": ip,
+                "count_in_window": len(dq),
+                "window_minutes": window_minutes,
+                "example_username": ev.get("username"),
+                "host": ev.get("host"),
+            }
+            source_files = sorted({source_file for _, source_file, _ in dq if source_file})
+            source_formats = sorted({source_format for _, _, source_format in dq if source_format})
+            if source_files:
+                details["source_files"] = source_files
+            if source_formats:
+                details["source_formats"] = source_formats
             alerts.append(Alert(
                 rule_id="SOCF-001",
                 severity=severity,
                 title="Possible brute-force login attempts",
                 timestamp=ts.isoformat().replace("+00:00", "Z"),
-                details={
-                    "ip": ip,
-                    "count_in_window": len(dq),
-                    "window_minutes": window_minutes,
-                    "example_username": ev.get("username"),
-                    "host": ev.get("host"),
-                },
+                details=details,
                 mitre=[{"tactic":"Credential Access","technique":"Brute Force","id":"T1110"}],
                 score=score,
             ))
