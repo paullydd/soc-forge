@@ -108,7 +108,7 @@
         </details>
         <details class="ingest-panel panel">
           <summary>Load Telemetry File</summary>
-          <p>Analyze your own Windows or Linux telemetry. Replaces the current workspace with the results. Pick a format for .log/.txt files.</p>
+          <p>Preview Windows or Linux telemetry first. The current workspace stays unchanged until you confirm. Pick a format for .log/.txt files.</p>
           <div class="scenario-control" aria-label="Load telemetry file">
             <label for="ingestFileInput">File</label>
             <input id="ingestFileInput" type="file" accept=".jsonl,.csv,.evtx,.log,.txt" />
@@ -122,7 +122,8 @@
               <option value="linux-auditd">Linux auditd (audit.log)</option>
               <option value="nginx-access-log">nginx access log</option>
             </select>
-            <button id="uploadIngestButton" type="button" class="primary-button" disabled>Upload &amp; Analyze</button>
+            <button id="uploadIngestButton" type="button" class="primary-button" disabled>Preview Upload</button>
+            <button id="confirmIngestButton" type="button" hidden disabled>Replace Workspace &amp; Analyze</button>
           </div>
           <div id="ingestResult" class="ingest-result" role="status" aria-live="polite" hidden></div>
         </details>

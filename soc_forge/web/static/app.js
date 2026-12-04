@@ -34,6 +34,7 @@ const state = {
   view: "overview",
   search: "",
   runningScenario: false,
+  ingestPreview: null,
   demo: { active: false, step: 0 },
 };
 
@@ -136,10 +137,55 @@ async function uploadIngestFile() {
   const input = $('#ingestFileInput');
   const file = input?.files?.[0];
   if (!file) return;
+  invalidateIngestPreview();
   const button = $('#uploadIngestButton');
   const format = $('#ingestFormatSelect')?.value || '';
   state.runningScenario = true;
-  if (button) { button.disabled = true; button.textContent = 'Uploading...'; }
+  if (button) { button.disabled = true; button.textContent = 'Previewing...'; }
+  try {
+    const query = format ? `?format=${encodeURIComponent(format)}` : '';
+    const response = await fetch(`/api/ingest/preview${query}`, {
+      method: 'POST',
+      headers: { 'X-Filename': encodeURIComponent(file.name) },
+      body: file,
+    });
+    const contentType = response.headers.get('content-type') || '';
+    const payload = contentType.includes('application/json') ? await response.json() : { error: await response.text() };
+    renderIngestResult({
+      filename: file.name,
+      eventCount: payload.event_count,
+      alertCount: payload.alert_count,
+      caseCount: payload.case_count,
+      alertsBySeverity: payload.alerts_by_severity,
+      diagnostics: payload.diagnostics,
+      preview: response.ok,
+      error: response.ok ? null : (payload.error || 'Unable to ingest uploaded file'),
+    });
+    if (!response.ok) throw new Error(payload.error || 'Unable to ingest uploaded file');
+    state.ingestPreview = { file, format };
+    $('#confirmIngestButton').hidden = false;
+    $('#confirmIngestButton').disabled = false;
+  } catch (error) {
+    state.ingestPreview = null;
+    $('#confirmIngestButton').hidden = true;
+    throw error;
+  } finally {
+    state.runningScenario = false;
+    if (button) { button.disabled = !input?.files?.length; button.textContent = 'Preview Upload'; }
+  }
+}
+
+async function confirmIngestFile() {
+  const input = $('#ingestFileInput');
+  const file = input?.files?.[0];
+  const format = $('#ingestFormatSelect')?.value || '';
+  if (!file || state.ingestPreview?.file !== file || state.ingestPreview?.format !== format) {
+    invalidateIngestPreview();
+    return;
+  }
+  const button = $('#confirmIngestButton');
+  state.runningScenario = true;
+  if (button) { button.disabled = true; button.textContent = 'Analyzing...'; }
   try {
     const query = format ? `?format=${encodeURIComponent(format)}` : '';
     const response = await fetch(`/api/ingest${query}`, {
@@ -158,15 +204,31 @@ async function uploadIngestFile() {
     if (!response.ok) throw new Error(payload.error || 'Unable to ingest uploaded file');
     state.workspace = payload.workspace;
     state.activeCaseId = state.workspace.cases[0]?.case_id || null;
+    state.ingestPreview = null;
     input.value = '';
+    $('#confirmIngestButton').hidden = true;
     render();
+  } catch (error) {
+    throw error;
   } finally {
     state.runningScenario = false;
-    if (button) { button.disabled = !input?.files?.length; button.textContent = 'Upload & Analyze'; }
+    if (button) { button.disabled = !input?.files?.length; button.textContent = 'Replace Workspace & Analyze'; }
+    if (state.ingestPreview && button) {
+      $('#confirmIngestButton').disabled = false;
+      $('#confirmIngestButton').textContent = 'Replace Workspace & Analyze';
+    }
   }
 }
 
-function renderIngestResult({ filename, eventCount, diagnostics = [], error = null }) {
+function invalidateIngestPreview() {
+  state.ingestPreview = null;
+  const confirmation = $('#confirmIngestButton');
+  if (confirmation) { confirmation.hidden = true; confirmation.disabled = true; }
+  const result = $('#ingestResult');
+  if (result) result.hidden = true;
+}
+
+function renderIngestResult({ filename, eventCount, alertCount, caseCount, alertsBySeverity = {}, diagnostics = [], preview = false, error = null }) {
   const result = $('#ingestResult');
   if (!result) return;
   const safeDiagnostics = asArray(diagnostics);
@@ -180,9 +242,14 @@ function renderIngestResult({ filename, eventCount, diagnostics = [], error = nu
     const location = [item?.row ? `row ${item.row}` : '', item?.field || ''].filter(Boolean).join(' · ');
     return `<li><strong>${escapeHtml(level)}</strong>${location ? ` <span>${escapeHtml(location)}</span>` : ''}: ${escapeHtml(item?.message || 'Input diagnostic')}</li>`;
   }).join('');
+  const previewCounts = Object.entries(alertsBySeverity || {})
+    .map(([severity, count]) => `${escapeHtml(severity)} ${escapeHtml(count)}`)
+    .join(' · ');
   const summary = error
     ? `<strong>Upload could not be analyzed</strong><p>${escapeHtml(error)}</p>`
-    : `<strong>Analyzed ${escapeHtml(filename)}</strong><p>${escapeHtml(eventCount ?? 0)} events loaded${safeDiagnostics.length ? ` · ${safeDiagnostics.length} input note${safeDiagnostics.length === 1 ? '' : 's'}` : ' · no input issues reported'}${counts.warning ? ` · ${counts.warning} warning${counts.warning === 1 ? '' : 's'}` : ''}${counts.error ? ` · ${counts.error} error${counts.error === 1 ? '' : 's'}` : ''}</p>`;
+    : preview
+      ? `<strong>Preview: ${escapeHtml(filename)}</strong><p>${escapeHtml(eventCount ?? 0)} events · ${escapeHtml(alertCount ?? 0)} alerts · ${escapeHtml(caseCount ?? 0)} potential cases</p><p>Workspace unchanged. Confirm below to replace it${previewCounts ? ` · ${previewCounts}` : ''}.</p>${safeDiagnostics.length ? `<p>${safeDiagnostics.length} input note${safeDiagnostics.length === 1 ? '' : 's'}${counts.warning ? ` · ${counts.warning} warning${counts.warning === 1 ? '' : 's'}` : ''}${counts.error ? ` · ${counts.error} error${counts.error === 1 ? '' : 's'}` : ''}</p>` : '<p>No input issues reported.</p>'}`
+      : `<strong>Analyzed ${escapeHtml(filename)}</strong><p>${escapeHtml(eventCount ?? 0)} events loaded${safeDiagnostics.length ? ` · ${safeDiagnostics.length} input note${safeDiagnostics.length === 1 ? '' : 's'}` : ' · no input issues reported'}${counts.warning ? ` · ${counts.warning} warning${counts.warning === 1 ? '' : 's'}` : ''}${counts.error ? ` · ${counts.error} error${counts.error === 1 ? '' : 's'}` : ''}</p>`;
   result.innerHTML = `${summary}${details ? `<details><summary>Input diagnostics</summary><ul>${details}</ul></details>` : ''}`;
   result.hidden = false;
   result.classList.toggle('has-error', Boolean(error || counts.error));
@@ -584,12 +651,21 @@ $('#refreshButton').addEventListener('click', () => {
 });
 $('#runScenarioButton').addEventListener('click', () => runScenario().catch((error) => { state.runningScenario = false; renderScenarioButton(); alert(error.message); }));
 if ($('#ingestFileInput')) $('#ingestFileInput').addEventListener('change', (event) => {
+  invalidateIngestPreview();
   $('#uploadIngestButton').disabled = !event.target.files?.length;
 });
+if ($('#ingestFormatSelect')) $('#ingestFormatSelect').addEventListener('change', invalidateIngestPreview);
 if ($('#uploadIngestButton')) $('#uploadIngestButton').addEventListener('click', () => uploadIngestFile().catch((error) => {
   state.runningScenario = false;
   $('#uploadIngestButton').disabled = !$('#ingestFileInput')?.files?.length;
-  $('#uploadIngestButton').textContent = 'Upload & Analyze';
+  $('#uploadIngestButton').textContent = 'Preview Upload';
+  alert(error.message);
+}));
+if ($('#confirmIngestButton')) $('#confirmIngestButton').addEventListener('click', () => confirmIngestFile().catch((error) => {
+  state.runningScenario = false;
+  const button = $('#confirmIngestButton');
+  button.disabled = false;
+  button.textContent = 'Replace Workspace & Analyze';
   alert(error.message);
 }));
 if ($('#refreshInvestigationsButton')) $('#refreshInvestigationsButton').addEventListener('click', () => {

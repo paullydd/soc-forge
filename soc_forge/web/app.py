@@ -7,6 +7,7 @@ import json
 import mimetypes
 import ipaddress
 import os
+import tempfile
 from collections import Counter
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -514,6 +515,48 @@ def run_ingest_upload(
     workspace["scenario_label"] = filename
     workspace["generated_event_count"] = result.event_count
     return ScenarioWorkspace(workspace, result)
+
+
+def run_ingest_preview(
+    file_bytes: bytes,
+    filename: str,
+    input_format: str | None = None,
+) -> Dict[str, Any]:
+    """Analyze an upload in a disposable directory without changing the workspace."""
+    with tempfile.TemporaryDirectory(prefix="soc-forge-ingest-preview-") as temp_dir:
+        preview_dir = Path(temp_dir)
+        input_path = preview_dir / filename
+        input_path.write_bytes(file_bytes)
+        try:
+            result = run_analysis(
+                AnalysisOptions(
+                    input_path=input_path,
+                    input_name=filename,
+                    input_format=input_format,
+                    output_dir=preview_dir / "analysis",
+                    write_outputs=False,
+                    write_report=False,
+                    require_events=True,
+                )
+            )
+        except InputLoadError as exc:
+            raise IngestUploadError(str(exc), status=422, diagnostics=exc.diagnostics) from exc
+        except ValueError as exc:
+            raise IngestUploadError(str(exc), status=400) from exc
+
+        severities = Counter(
+            str(alert.get("severity") or "unknown").lower()
+            for alert in result.alerts
+        )
+        return {
+            "filename": filename,
+            "event_count": result.event_count,
+            "alert_count": len(result.alerts),
+            "case_count": len(result.cases),
+            "rule_count": result.rule_count,
+            "alerts_by_severity": dict(sorted(severities.items())),
+            "diagnostics": result.ingest_diagnostics,
+        }
 
 
 MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024
@@ -1239,7 +1282,7 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
     def request_content_type(self) -> str:
         return str(self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
 
-    def _handle_ingest(self, parsed) -> None:
+    def _handle_ingest(self, parsed, *, preview: bool = False) -> None:
         raw_filename = self.headers.get("X-Filename") or ""
         try:
             filename = sanitize_upload_filename(unquote(raw_filename))
@@ -1279,6 +1322,9 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
         file_bytes = self.rfile.read(length)
 
         try:
+            if preview:
+                self.send_json(run_ingest_preview(file_bytes, filename, input_format=input_format))
+                return
             workspace = run_ingest_upload(file_bytes, filename, self.out_dir, input_format=input_format)
         except IngestUploadError as exc:
             payload: Dict[str, Any] = {"error": str(exc)}
@@ -1378,8 +1424,8 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
             self.send_json({"scenario": scenario, "workspace": workspace})
             return
 
-        if path == "/api/ingest":
-            self._handle_ingest(parsed)
+        if path in {"/api/ingest", "/api/ingest/preview"}:
+            self._handle_ingest(parsed, preview=path.endswith("/preview"))
             return
 
         segments = self.investigation_segments(path)
