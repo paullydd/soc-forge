@@ -4,14 +4,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from jinja2 import Template
+from jinja2 import Environment
 
 from soc_forge import __version__
 
 # -------------------------
 # HTML Template
 # -------------------------
-HTML_TEMPLATE = Template(
+HTML_TEMPLATE = Environment(autoescape=True).from_string(
     r"""<!doctype html>
 <html lang="en">
 <head>

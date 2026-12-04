@@ -1,6 +1,9 @@
 from dataclasses import replace
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import threading
+import time
 
 import pytest
 
@@ -149,6 +152,49 @@ def test_duplicate_save_requires_current_revision_and_stale_update_conflicts(tmp
 
     with pytest.raises(InvestigationConflictError, match="revision 2"):
         repository.save(investigation, expected_revision=revision)
+
+
+def test_concurrent_stale_revision_saves_allow_only_one_writer(tmp_path, monkeypatch):
+    repository_a = InvestigationRepository(tmp_path)
+    repository_b = InvestigationRepository(tmp_path)
+    original = build_investigation()
+    repository_a.save(original)
+
+    original_atomic_write = InvestigationRepository._atomic_write
+
+    def delayed_atomic_write(record_path, serialized):
+        # Widen the race window so an unlocked check-then-write can be observed.
+        time.sleep(0.05)
+        original_atomic_write(record_path, serialized)
+
+    monkeypatch.setattr(
+        InvestigationRepository,
+        "_atomic_write",
+        staticmethod(delayed_atomic_write),
+    )
+    start = threading.Barrier(2)
+
+    def save_title(repository, title):
+        updated = replace(
+            original,
+            metadata=replace(original.metadata, title=title),
+        )
+        start.wait(timeout=2)
+        try:
+            return ("saved", repository.save(updated, expected_revision=1))
+        except InvestigationConflictError:
+            return ("conflict", None)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(
+            lambda args: save_title(*args),
+            ((repository_a, "Writer A"), (repository_b, "Writer B")),
+        ))
+
+    assert sorted(result[0] for result in results) == ["conflict", "saved"]
+    stored = repository_a.load_record(original.investigation_id)
+    assert stored.revision == 2
+    assert stored.investigation.metadata.title in {"Writer A", "Writer B"}
 
 
 def test_expected_revision_cannot_create_a_missing_record(tmp_path):

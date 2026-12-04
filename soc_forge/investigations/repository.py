@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 from typing import Any, List, Mapping
 
 from soc_forge.investigations.models import Investigation
@@ -12,6 +13,7 @@ from soc_forge.investigations.models import Investigation
 
 REPOSITORY_SCHEMA_VERSION = "1.0"
 INVESTIGATIONS_DIRECTORY = "investigations"
+_REPOSITORY_MUTATION_LOCK = threading.RLock()
 
 
 class InvestigationRepositoryError(Exception):
@@ -65,6 +67,20 @@ class InvestigationRepository:
         investigation: Investigation,
         *,
         expected_revision: int | None = None,
+    ) -> int:
+        # The web server handles requests in separate threads, so the revision
+        # check and atomic replace must be one in-process mutation transaction.
+        with _REPOSITORY_MUTATION_LOCK:
+            return self._save_under_lock(
+                investigation,
+                expected_revision=expected_revision,
+            )
+
+    def _save_under_lock(
+        self,
+        investigation: Investigation,
+        *,
+        expected_revision: int | None,
     ) -> int:
         record_path = self._record_path(investigation.investigation_id)
         current_revision = self._current_revision(record_path)
@@ -142,6 +158,18 @@ class InvestigationRepository:
         investigation_id: str,
         *,
         expected_revision: int | None = None,
+    ) -> None:
+        with _REPOSITORY_MUTATION_LOCK:
+            self._delete_under_lock(
+                investigation_id,
+                expected_revision=expected_revision,
+            )
+
+    def _delete_under_lock(
+        self,
+        investigation_id: str,
+        *,
+        expected_revision: int | None,
     ) -> None:
         record_path = self._record_path(investigation_id)
         if not record_path.is_file():

@@ -137,10 +137,11 @@ requires its current `expected_revision` and increments the revision. A stale
 revision raises a conflict error and no automatic merge occurs. Repository
 revision metadata remains outside the frozen investigation aggregate.
 
-The repository does not provide cross-process locks. Two local sessions can
-observe the same files, but truly simultaneous writes are not serialized.
-Optimistic revision checks reduce accidental overwrites; they do not provide
-multi-user transaction semantics.
+Mutations from threads in the same Python process are serialized across
+repository instances, so only one writer can commit a given expected revision.
+The repository does not provide cross-process locks: two separate SOC-Forge
+processes sharing the same workspace can still race. This is local single-user
+storage, not a multi-user transaction service.
 
 ### Errors and Deletion
 
