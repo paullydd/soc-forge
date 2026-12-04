@@ -1294,7 +1294,13 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
         self.server.active_analysis_result = getattr(  # type: ignore[attr-defined]
             workspace, "analysis_result", None
         )
-        self.send_json({"filename": filename, "workspace": workspace})
+        analysis_result = getattr(workspace, "analysis_result", None)
+        self.send_json({
+            "filename": filename,
+            "event_count": getattr(analysis_result, "event_count", 0),
+            "diagnostics": getattr(analysis_result, "ingest_diagnostics", []),
+            "workspace": workspace,
+        })
 
     def send_file(self, path: Path, content_type: str | None = None) -> None:
         if not path.exists() or not path.is_file():

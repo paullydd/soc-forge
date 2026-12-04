@@ -149,6 +149,12 @@ async function uploadIngestFile() {
     });
     const contentType = response.headers.get('content-type') || '';
     const payload = contentType.includes('application/json') ? await response.json() : { error: await response.text() };
+    renderIngestResult({
+      filename: file.name,
+      eventCount: payload.event_count,
+      diagnostics: payload.diagnostics,
+      error: response.ok ? null : (payload.error || 'Unable to ingest uploaded file'),
+    });
     if (!response.ok) throw new Error(payload.error || 'Unable to ingest uploaded file');
     state.workspace = payload.workspace;
     state.activeCaseId = state.workspace.cases[0]?.case_id || null;
@@ -158,6 +164,29 @@ async function uploadIngestFile() {
     state.runningScenario = false;
     if (button) { button.disabled = !input?.files?.length; button.textContent = 'Upload & Analyze'; }
   }
+}
+
+function renderIngestResult({ filename, eventCount, diagnostics = [], error = null }) {
+  const result = $('#ingestResult');
+  if (!result) return;
+  const safeDiagnostics = asArray(diagnostics);
+  const counts = safeDiagnostics.reduce((total, item) => {
+    const level = String(item?.level || 'info').toLowerCase();
+    total[level] = (total[level] || 0) + 1;
+    return total;
+  }, {});
+  const details = safeDiagnostics.map((item) => {
+    const level = String(item?.level || 'info').toLowerCase();
+    const location = [item?.row ? `row ${item.row}` : '', item?.field || ''].filter(Boolean).join(' · ');
+    return `<li><strong>${escapeHtml(level)}</strong>${location ? ` <span>${escapeHtml(location)}</span>` : ''}: ${escapeHtml(item?.message || 'Input diagnostic')}</li>`;
+  }).join('');
+  const summary = error
+    ? `<strong>Upload could not be analyzed</strong><p>${escapeHtml(error)}</p>`
+    : `<strong>Analyzed ${escapeHtml(filename)}</strong><p>${escapeHtml(eventCount ?? 0)} events loaded${safeDiagnostics.length ? ` · ${safeDiagnostics.length} input note${safeDiagnostics.length === 1 ? '' : 's'}` : ' · no input issues reported'}${counts.warning ? ` · ${counts.warning} warning${counts.warning === 1 ? '' : 's'}` : ''}${counts.error ? ` · ${counts.error} error${counts.error === 1 ? '' : 's'}` : ''}</p>`;
+  result.innerHTML = `${summary}${details ? `<details><summary>Input diagnostics</summary><ul>${details}</ul></details>` : ''}`;
+  result.hidden = false;
+  result.classList.toggle('has-error', Boolean(error || counts.error));
+  result.classList.toggle('has-warning', !error && Boolean(counts.warning));
 }
 
 function renderScenarioButton() {

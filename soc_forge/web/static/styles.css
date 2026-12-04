@@ -659,6 +659,12 @@ button.command-metric:hover { background: var(--surface-interactive); border-col
 .demo-lab summary, .ingest-panel summary { cursor: pointer; font-weight: 700; }
 .demo-lab[open] summary, .ingest-panel[open] summary { margin-bottom: var(--space-2); }
 .demo-lab .scenario-control, .ingest-panel .scenario-control { justify-content: flex-start; }
+.ingest-result { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.ingest-result p { margin: 5px 0; }
+.ingest-result.has-warning { border-color: var(--medium); }
+.ingest-result.has-error { border-color: var(--danger); }
+.ingest-result details { margin-top: 8px; }
+.ingest-result li { margin: 6px 0; color: var(--muted); }
 .compact-search { width: min(230px, 32vw) !important; }
 .compact-empty { min-height: 130px; }
 
