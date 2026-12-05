@@ -797,7 +797,6 @@ def test_analysis_menu_back_returns_without_dispatch(monkeypatch):
     calls = []
     monkeypatch.setattr("builtins.input", lambda _prompt="": " 0 ")
     monkeypatch.setattr(menu_module, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(menu_module, "menu_option", lambda *_args: None)
 
     menu_module.analysis_menu(
         lambda: calls.append("pause"),

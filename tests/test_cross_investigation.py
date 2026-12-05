@@ -256,8 +256,6 @@ def test_analysis_option_four_dispatches_real_controller(monkeypatch):
     controller = type("Controller", (), {"run": lambda self: calls.append("cross")})()
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(analysis, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(analysis, "menu_group", lambda _title: None)
-    monkeypatch.setattr(analysis, "menu_option", lambda *_args: None)
     analysis.analysis_menu(
         lambda: None, None, None, None, controller
     )

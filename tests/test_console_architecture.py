@@ -60,26 +60,24 @@ def test_detection_menu_has_target_architecture_and_no_stale_labels(monkeypatch)
 
 
 def test_analysis_menu_is_honest_and_legacy_reconstruction_remains_in_investigations(
-    monkeypatch,
+    monkeypatch, capsys,
 ):
     from soc_forge.menus import analysis
 
-    entries, calls = [], []
+    calls = []
     monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
     monkeypatch.setattr(analysis, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(analysis, "menu_group", lambda title: entries.append(("group", title)))
-    monkeypatch.setattr(
-        analysis, "menu_option", lambda number, label: entries.append((number, label))
-    )
+    monkeypatch.setenv("COLUMNS", "80")
     analysis.analysis_menu(
         lambda: calls.append("pause"),
     )
 
-    labels = {label for _, label in entries}
-    assert "Threat Activity Overview" in labels
-    assert "Temporal Analysis" in labels
-    assert "Timeline Viewer Coming Soon" not in labels
-    assert "SOC Statistics Coming Soon" not in labels
+    output = strip_ansi(capsys.readouterr().out)
+    assert "SECURITY ANALYSIS" in output
+    assert "Threat Activity Overview" in output
+    assert "Temporal Analysis" in output
+    assert "Timeline Viewer Coming Soon" not in output
+    assert "SOC Statistics Coming Soon" not in output
     assert calls == []
     workspace_view = (
         Path(__file__).parents[1] / "soc_forge/investigations/workspace_view.py"

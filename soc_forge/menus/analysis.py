@@ -1,13 +1,19 @@
 from soc_forge.menus.architecture import show_architecture_notice
-from soc_forge.ui.panels import error, menu_group, menu_option
+from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
-from soc_forge.ui.terminal import render_breadcrumb
+from soc_forge.ui.terminal import render_breadcrumb, render_grouped_menu
 
 
-ANALYSIS_DESTINATIONS = {
+ANALYSIS_DESTINATIONS = {}
 
-
-}
+_ANALYSIS_OPTIONS = (
+    ("1", "Threat Activity Overview"),
+    ("2", "Entity Explorer"),
+    ("3", "ATT&CK Activity"),
+    ("4", "Cross-Investigation Analysis"),
+    ("5", "Temporal Analysis"),
+    ("6", "Hunt Workspace"),
+)
 
 
 def analysis_menu(pause,
@@ -19,16 +25,11 @@ def analysis_menu(pause,
     while True:
         begin_screen("ANALYSIS")
         print(render_breadcrumb(("SOC-FORGE", "ANALYSIS")))
-        menu_group("SECURITY ANALYSIS")
-        menu_option("1", "Threat Activity Overview")
-        menu_option("2", "Entity Explorer")
-        menu_option("3", "ATT&CK Activity")
-        menu_option("4", "Cross-Investigation Analysis")
-        menu_option("5", "Temporal Analysis")
-        menu_option("6", "Hunt Workspace")
-        for number, (title, _summary, _scope) in ANALYSIS_DESTINATIONS.items():
-            menu_option(number, title)
-        menu_option("0", "Back")
+        options = _ANALYSIS_OPTIONS + tuple(
+            (number, title) for number, (title, _summary, _scope) in ANALYSIS_DESTINATIONS.items()
+        )
+        print()
+        print(render_grouped_menu((("Security Analysis", options),)))
 
         choice = input("\nSelect option: ").strip()
         if choice == "1":

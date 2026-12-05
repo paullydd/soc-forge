@@ -240,8 +240,6 @@ def test_analysis_option_five_dispatches_controller(monkeypatch):
     controller = type("Controller", (), {"run": lambda self: calls.append("temporal")})()
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(menu, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(menu, "menu_group", lambda _title: None)
-    monkeypatch.setattr(menu, "menu_option", lambda *_args: None)
     menu.analysis_menu(
         lambda: None,
         None, None, None, None, controller,
