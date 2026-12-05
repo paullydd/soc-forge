@@ -86,17 +86,14 @@ def test_analysis_menu_is_honest_and_legacy_reconstruction_remains_in_investigat
     assert '"Entity Relationship Explorer (Read Only)"' in workspace_view
 
 
-def test_reporting_preserves_handlers_without_duplicate_handoff(monkeypatch):
+def test_reporting_preserves_handlers_without_duplicate_handoff(monkeypatch, capsys):
     from soc_forge.menus import reporting
 
-    calls, entries = [], []
+    calls = []
     choices = iter(("1", "2", "3", "4", "0"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(reporting, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(reporting, "menu_group", lambda _title: None)
-    monkeypatch.setattr(
-        reporting, "menu_option", lambda number, label: entries.append((number, label))
-    )
+    monkeypatch.setenv("COLUMNS", "80")
     controller = type("Controller", (), {
         "report_center_run": lambda self: calls.append("report_center"),
         "investigation_report_run": lambda self: calls.append("investigation_report"),
@@ -111,14 +108,15 @@ def test_reporting_preserves_handlers_without_duplicate_handoff(monkeypatch):
     assert calls == [
         "report_center", "investigation_report", "executive_summary", "export_center"
     ]
-    assert entries == [
-        ("1", "Report Center"),
-        ("2", "Investigation Report"),
-        ("3", "Executive Summary"),
-        ("4", "Export Center"),
-        ("0", "Back"),
+    output = strip_ansi(capsys.readouterr().out)
+    assert [line for line in output.splitlines() if line.startswith("  [")] == [
+        "  [1] Report Center",
+        "  [2] Investigation Report",
+        "  [3] Executive Summary",
+        "  [4] Export Center",
+        "  [0] Back",
     ] * 5
-    assert all("ATT&CK Coverage" not in label for _, label in entries)
+    assert "ATT&CK Coverage" not in output
 
 
 def test_system_removes_demo_from_primary_navigation_and_preserves_about(monkeypatch):

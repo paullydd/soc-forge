@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from soc_forge.ui.panels import error, menu_group, menu_option
+from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen, screen_output
 from soc_forge.ui.terminal import (
     render_application_header, render_badge, render_breadcrumb,
-    render_message_block, render_metadata, render_panel, resolve_terminal_width,
+    render_grouped_menu, render_message_block, render_metadata, render_panel,
+    resolve_terminal_width,
 )
 
 SENSITIVE_NOTICE = (
@@ -258,12 +259,15 @@ def reporting_menu(pause, controller=None):
     while True:
         begin_screen("REPORTING")
         print(render_breadcrumb(("SOC-FORGE", "REPORTING")))
-        menu_group("REPORTING")
-        menu_option("1", "Report Center")
-        menu_option("2", "Investigation Report")
-        menu_option("3", "Executive Summary")
-        menu_option("4", "Export Center")
-        menu_option("0", "Back")
+        print()
+        print(render_grouped_menu((
+            ("Reports and Exports", (
+                ("1", "Report Center"),
+                ("2", "Investigation Report"),
+                ("3", "Executive Summary"),
+                ("4", "Export Center"),
+            )),
+        )))
         choice = input("\nSelect option: ").strip()
         if choice == "0":
             return
