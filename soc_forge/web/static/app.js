@@ -23,6 +23,7 @@ const state = {
   analysisEntityDiscovery: null,
   analysisTechniqueQuery: "",
   analysisTimelineFilters: {},
+  analysisTimelineSort: "oldest",
   reporting: null,
   reportingTab: "overview",
   investigationReport: null,
