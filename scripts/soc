@@ -30,7 +30,7 @@ Project commands:
   web [args...]                 Start the local SOC-Forge web UI (default port 8765)
   analyze FILE [args...]        Analyze a telemetry file with SOC-Forge
   demo [scenario]               Generate and analyze attack_chain or detection_lab
-  test [pytest args...]          Run the test suite
+  test [--rich|pytest args...]   Run focused tests quietly or the full suite with Rich
   check                         Check Python syntax and whitespace
   coverage                      Show bundled rule coverage
   quality                       Run detection rule quality checks
@@ -135,6 +135,10 @@ case "$command_name" in
     exec "$PYTHON" -m soc_forge.cli --input "$events_path"
     ;;
   test)
+    if [[ "${1:-}" == "--rich" ]]; then
+      shift
+      exec "$PYTHON" -m pytest --rich "$@"
+    fi
     exec "$PYTHON" -m pytest -q "$@"
     ;;
   check)
