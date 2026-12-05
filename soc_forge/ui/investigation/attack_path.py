@@ -1,4 +1,6 @@
-from soc_forge.ui.panels import section, warning
+from textwrap import TextWrapper
+
+from soc_forge.ui.terminal import render_panel, resolve_terminal_width, strip_ansi
 
 
 def _render_node(node):
@@ -26,16 +28,25 @@ def _attack_path_items(case):
     return attack_graph
 
 
-def attack_path_panel(case):
-    section("Attack Path")
-
+def render_attack_path(case, *, width=None, ansi=None, unicode=True):
+    width = resolve_terminal_width(width)
     items = _attack_path_items(case)
+    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
+    rows = []
 
-    if not items:
-        warning("No attack path is available for this case.")
-        return
+    for index, item in enumerate(items or ()):
+        if index:
+            rows.append("↓" if unicode else "->")
+        rows.extend(wrapper.wrap(strip_ansi(_render_node(item))) or [""])
 
-    for index, item in enumerate(items):
-        print(_render_node(item))
-        if index < len(items) - 1:
-            print("  ->")
+    if not rows:
+        rows = wrapper.wrap("No attack path is available for this case.")
+
+    return render_panel(
+        rows, title="Attack Path", width=width, ansi=ansi, unicode=unicode
+    )
+
+
+def attack_path_panel(case):
+    print()
+    print(render_attack_path(case))
