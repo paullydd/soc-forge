@@ -1,3 +1,4 @@
+import re
 from copy import deepcopy
 from pathlib import Path
 
@@ -171,17 +172,17 @@ def test_top_level_menu_breadcrumb_and_numbers_are_presentation_only(
     monkeypatch, capsys, module_name, function_name, title, inputs, expected_numbers
 ):
     module = __import__(f"soc_forge.menus.{module_name}", fromlist=[function_name])
-    screens, numbers = [], []
+    screens = []
     monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
     monkeypatch.setattr(module, "begin_screen", screens.append)
-    monkeypatch.setattr(module, "menu_option", lambda number, _label: numbers.append(number))
     args = tuple((lambda: None) if value is None else value for value in inputs)
 
     getattr(module, function_name)(*args)
 
     assert screens == [title]
-    assert tuple(numbers) == expected_numbers
-    assert f"SOC-FORGE › {title}" in strip_ansi(capsys.readouterr().out)
+    output = strip_ansi(capsys.readouterr().out)
+    assert tuple(re.findall(r"^  \[(\d+)\] ", output, re.MULTILINE)) == expected_numbers
+    assert f"SOC-FORGE › {title}" in output
 
 
 @pytest.mark.parametrize(

@@ -528,15 +528,16 @@ def test_investigations_menu_delegates_workspace_and_preserves_back(monkeypatch)
             self.calls += 1
 
     controller = RecordingController()
-    values = iter(["2", "0"])
+    cases_opened = []
+    values = iter(["1", "2", "0"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(values))
     monkeypatch.setattr(menu_module, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(menu_module, "menu_option", lambda *_args: None)
     menu_module.investigations_menu(
         lambda: None,
-        lambda: None,
+        lambda: cases_opened.append(True),
         workspace_controller=controller,
     )
+    assert cases_opened == [True]
     assert controller.calls == 1
 
 

@@ -1,6 +1,6 @@
-from soc_forge.ui.panels import header, menu_option, error
+from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
-from soc_forge.ui.terminal import render_breadcrumb
+from soc_forge.ui.terminal import render_breadcrumb, render_grouped_menu
 
 
 def investigations_menu(
@@ -12,9 +12,13 @@ def investigations_menu(
         begin_screen("INVESTIGATIONS")
         print(render_breadcrumb(("SOC-FORGE", "INVESTIGATIONS")))
 
-        menu_option("1", "View Cases")
-        menu_option("2", "Investigation Workspaces")
-        menu_option("0", "Back")
+        print()
+        print(render_grouped_menu((
+            ("Cases and Workspaces", (
+                ("1", "View Cases"),
+                ("2", "Investigation Workspaces"),
+            )),
+        )))
 
         choice = input("\nSelect option: ").strip()
 
