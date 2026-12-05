@@ -1,4 +1,5 @@
-from soc_forge.ui.panels import header, footer
+from soc_forge.ui.panels import footer
+from soc_forge.ui.terminal import render_application_header
 
 
 _active_clear_screen = None
@@ -22,9 +23,9 @@ def screen_output(output_func):
     return output
 
 
-def begin_screen(title: str) -> None:
+def begin_screen(_title: str) -> None:
     clear()
-    header(title)
+    print(render_application_header())
 
 
 def end_screen(message: str = "Press Enter to return...") -> None:

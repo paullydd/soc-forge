@@ -20,6 +20,8 @@ SOC-Forge v3.2 Slice 1 establishes shared presentation primitives for the Analys
 
 The existing `soc_forge.ui.screen` helper remains responsible for screen clearing. Existing controllers and menus remain authoritative. The older `soc_forge.ui.panels.visible_len` entry point delegates to the shared ANSI-aware visible-length utility for compatibility.
 
+Top-level terminal menus use the same compact SOC-Forge application header as the Command Center and width-aware option rows. The compatibility menu helpers in `ui.panels` retain their call signatures while using the shared terminal width and ANSI-safe truncation behavior.
+
 ## Primitives
 
 The foundation provides compact application headers, titles, breadcrumbs, sections, dividers, bordered panels, metadata rows, semantic badges, bounded messages, grouped menus, and ANSI-safe width utilities.
