@@ -3,6 +3,7 @@ import os
 from soc_forge.menus.cross_investigation import (
     CrossInvestigationConsoleController,
 )
+from soc_forge.ui.investigation.navigation import investigation_graph_menu
 from soc_forge.ui.screen import screen_output, set_clear_screen
 from test_cross_investigation import entity, service
 
@@ -53,3 +54,28 @@ def test_clear_screen_is_suppressed_for_capture_and_term_dumb(monkeypatch):
     monkeypatch.setenv("TERM", "dumb")
     analyst_console.clear_screen()
     assert calls == []
+
+
+
+def test_investigation_graph_menu_keeps_numbering_and_one_back_row(monkeypatch, capsys):
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setenv("COLUMNS", "80")
+    prompts = []
+
+    def select(prompt):
+        prompts.append(prompt)
+        return " 3 "
+
+    monkeypatch.setattr("builtins.input", select)
+
+    assert investigation_graph_menu() == "3"
+    assert prompts == ["\nSelect option: "]
+    assert capsys.readouterr().out.splitlines() == [
+        "",
+        "EXPLORE",
+        "  [1] View Entity Profiles",
+        "  [2] Relationship Explorer",
+        "  [3] View Attack Path",
+        "",
+        "  [0] Back",
+    ]

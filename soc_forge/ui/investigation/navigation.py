@@ -1,11 +1,13 @@
-from soc_forge.ui.panels import menu_option, footer
+from soc_forge.ui.terminal import render_grouped_menu
 
 
 def investigation_graph_menu():
-    menu_option("1", "View Entity Profiles")
-    menu_option("2", "Relationship Explorer")
-    menu_option("3", "View Attack Path")
-    menu_option("0", "Back")
-
-    footer()
+    print()
+    print(render_grouped_menu((
+        ("Explore", (
+            ("1", "View Entity Profiles"),
+            ("2", "Relationship Explorer"),
+            ("3", "View Attack Path"),
+        )),
+    )))
     return input("\nSelect option: ").strip()
