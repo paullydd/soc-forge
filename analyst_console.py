@@ -380,17 +380,19 @@ def pause():
     input("\nPress Enter to return to the menu...")
 
 
-def load_all_alerts():
-    alert_files = [
-        "out/brute_force_alerts.json",
-        "out/password_spray_alerts.json",
-        "out/privilege_escalation_alerts.json",
-        "out/alerts.json",
-    ]
+ALERT_OUTPUT_FILES = (
+    "out/brute_force_alerts.json",
+    "out/password_spray_alerts.json",
+    "out/privilege_escalation_alerts.json",
+    "out/alerts.json",
+)
+_dashboard_alert_snapshot = None
 
+
+def load_all_alerts():
     all_alerts = []
 
-    for file_path in alert_files:
+    for file_path in ALERT_OUTPUT_FILES:
         if not os.path.exists(file_path):
             continue
 
@@ -402,6 +404,12 @@ def load_all_alerts():
             all_alerts.append(alert)
 
     return all_alerts
+
+
+def _dashboard_alerts():
+    if _dashboard_alert_snapshot is not None:
+        return _dashboard_alert_snapshot
+    return load_all_alerts()
 
 def search_alerts():
     clear_screen()
@@ -526,26 +534,7 @@ def view_alerts():
     clear_screen()
     print("VIEW ALERTS")
     print("-" * 50)
-
-    alert_files = [
-        "out/brute_force_alerts.json",
-        "out/password_spray_alerts.json",
-        "out/privilege_escalation_alerts.json",
-        "out/alerts.json",
-    ]
-
-    all_alerts = []
-
-    for file_path in alert_files:
-        if not os.path.exists(file_path):
-            continue
-
-        with open(file_path, "r", encoding="utf-8") as file:
-            alerts = json.load(file)
-
-        for alert in alerts:
-            alert["_source_file"] = file_path
-            all_alerts.append(alert)
+    all_alerts = load_all_alerts()
 
     if not all_alerts:
         warning("No alerts found yet.")
@@ -577,27 +566,12 @@ def view_alerts():
 
 def get_recent_activity(limit=5):
     activities = []
-
-    alert_files = [
-        "out/brute_force_alerts.json",
-        "out/password_spray_alerts.json",
-        "out/privilege_escalation_alerts.json",
-        "out/alerts.json",
-    ]
-
-    for file_path in alert_files:
-        if not os.path.exists(file_path):
-            continue
-
-        with open(file_path, "r", encoding="utf-8") as file:
-            alerts = json.load(file)
-
-        for alert in alerts:
-            activities.append({
-                "timestamp": alert.get("timestamp", ""),
-                "title": alert.get("title", "Unknown Alert"),
-                "severity": alert.get("severity", "unknown"),
-            })
+    for alert in _dashboard_alerts():
+        activities.append({
+            "timestamp": alert.get("timestamp", ""),
+            "title": alert.get("title", "Unknown Alert"),
+            "severity": alert.get("severity", "unknown"),
+        })
 
     activities.sort(key=lambda item: item["timestamp"], reverse=True)
     return activities[:limit]
@@ -615,31 +589,17 @@ def get_dashboard_stats(workspace_service=None):
         "closed": 0,
     }
 
-    alert_files = [
-        "out/brute_force_alerts.json",
-        "out/password_spray_alerts.json",
-        "out/privilege_escalation_alerts.json",
-        "out/alerts.json",
-    ]
+    source_alerts = _dashboard_alerts()
+    stats["alerts"] = len(source_alerts)
+    for alert in source_alerts:
+        severity = alert.get("severity", "").lower()
 
-    for file_path in alert_files:
-        if not os.path.exists(file_path):
-            continue
-
-        with open(file_path, "r", encoding="utf-8") as file:
-            alerts = json.load(file)
-
-        stats["alerts"] += len(alerts)
-
-        for alert in alerts:
-            severity = alert.get("severity", "").lower()
-
-            if severity == "high":
-                stats["high"] += 1
-            elif severity == "medium":
-                stats["medium"] += 1
-            elif severity == "low":
-                stats["low"] += 1
+        if severity == "high":
+            stats["high"] += 1
+        elif severity == "medium":
+            stats["medium"] += 1
+        elif severity == "low":
+            stats["low"] += 1
 
     if os.path.exists("out/cases.json"):
         with open("out/cases.json", "r", encoding="utf-8") as file:
@@ -718,6 +678,7 @@ def open_report(selected_report=None):
     pause()
 
 def main_menu():
+    global _dashboard_alert_snapshot
     workspace_controller = build_investigation_console_controller()
     operations_queue_service = OperationsQueueService(
         InvestigationRepository(WORKSPACE_ROOT)
@@ -762,13 +723,17 @@ def main_menu():
     )
     while True:
         clear_screen()
-        show_dashboard(
-            lambda: get_dashboard_stats(workspace_controller.workspace_service),
-            get_recent_activity,
-            operations_queue_service.summarize,
-            lambda: operations_prioritization_service.summarize().top_item,
-            operational_summary_service.summarize,
-        )
+        _dashboard_alert_snapshot = load_all_alerts()
+        try:
+            show_dashboard(
+                lambda: get_dashboard_stats(workspace_controller.workspace_service),
+                get_recent_activity,
+                operations_queue_service.summarize,
+                lambda: operations_prioritization_service.summarize().top_item,
+                operational_summary_service.summarize,
+            )
+        finally:
+            _dashboard_alert_snapshot = None
 
         choice = input("\nSelect option: ").strip()
 
