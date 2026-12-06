@@ -41,3 +41,29 @@ def test_open_alert_clears_displays_and_pauses_once(monkeypatch, capsys):
     analyst_console.open_alert({})
 
     assert calls == ["clear", "pause"]
+
+
+def test_view_alerts_wraps_rows_and_opens_selected_alert(monkeypatch, capsys):
+    source = "alerts/" + "x" * 80
+    alerts = [
+        {"title": "Zulu alert", "severity": "high", "_source_file": source},
+        {"title": "Alpha alert", "severity": "low"},
+    ]
+    opened = []
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setenv("COLUMNS", "24")
+    monkeypatch.setattr(analyst_console, "clear_screen", lambda: None)
+    monkeypatch.setattr(analyst_console, "load_all_alerts", lambda: alerts)
+    monkeypatch.setattr(analyst_console, "open_alert", opened.append)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "2")
+
+    analyst_console.view_alerts()
+
+    assert len(opened) == 1
+    assert opened[0] is alerts[1]
+    lines = capsys.readouterr().out.splitlines()
+    assert all(len(line) <= 24 for line in lines)
+    assert "\x1b" not in "".join(lines)
+    assert [line.split()[1] for line in lines if line.startswith("┌")] == ["[1]", "[2]"]
+    body = "".join(line.strip("│ ") for line in lines if line.startswith("│"))
+    assert source in body

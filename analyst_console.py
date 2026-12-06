@@ -35,7 +35,7 @@ from soc_forge.menus.detection_engineering import (
 from soc_forge.ui.loading import startup_screen as ui_startup_screen
 from soc_forge.ui.panels import menu_group, menu_option
 from soc_forge.menus.investigations import investigations_menu
-from soc_forge.menus.detection import detection_menu, render_alert_detail
+from soc_forge.menus.detection import detection_menu, render_alert_detail, render_alert_list
 from soc_forge.menus.analysis import analysis_menu
 from soc_forge.menus.threat_activity import ThreatActivityConsoleController
 from soc_forge.threat_activity import ThreatActivityOverviewService
@@ -500,25 +500,12 @@ def open_alert(alert):
 
 def view_alerts():
     clear_screen()
-    print("VIEW ALERTS")
-    print("-" * 50)
     all_alerts = load_all_alerts()
+    print(render_alert_list(all_alerts))
 
     if not all_alerts:
-        warning("No alerts found yet.")
         pause()
         return
-
-    for index, alert in enumerate(all_alerts, start=1):
-        title = alert.get("title", "Unknown alert")
-        severity = alert.get("severity", "unknown")
-        timestamp = alert.get("timestamp", "unknown time")
-        rule_id = alert.get("rule_id", "unknown rule")
-
-        print(f"[{index}] {rule_id} | {color_severity(severity)} | {title}")
-        print(f"    Time:   {timestamp}")
-        print(f"    Source: {alert.get('_source_file')}")
-        print()
 
     choice = input("\nOpen alert number, or press Enter to return: ").strip()
 

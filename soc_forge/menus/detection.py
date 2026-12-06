@@ -7,7 +7,9 @@ from soc_forge.ui.terminal import (
     render_badge,
     render_breadcrumb,
     render_grouped_menu,
+    render_message_block,
     render_panel,
+    render_section_header,
     resolve_terminal_width,
     strip_ansi,
 )
@@ -137,19 +139,43 @@ def alert_explorer(view_alerts, search_alerts, pause):
             pause()
 
 
+def _render_alert_panel(title, rows, *, width, ansi, unicode):
+    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
+    wrapped = []
+    for row in rows:
+        for line in strip_ansi(row).split("\n"):
+            wrapped.extend(wrapper.wrap(line) or [""])
+    return render_panel(wrapped, title=title, width=width, ansi=ansi, unicode=unicode)
+
+
+def render_alert_list(alerts, *, width=None, ansi=None, unicode=True):
+    width = resolve_terminal_width(width)
+    style = {"width": width, "ansi": ansi, "unicode": unicode}
+    sections = [render_section_header("View Alerts", **style)]
+
+    if not alerts:
+        sections.append(render_message_block(
+            "warning", "No alerts found yet.", width=width, ansi=ansi
+        ))
+
+    for index, alert in enumerate(alerts, start=1):
+        severity = render_badge("severity", alert.get("severity", "unknown"), ansi=False)
+        sections.append(_render_alert_panel(f"[{index}]", (
+            f"{severity} {alert.get('title', 'Unknown alert')}",
+            f"Rule: {alert.get('rule_id', 'unknown rule')}",
+            f"Time: {alert.get('timestamp', 'unknown time')}",
+            f"Source: {alert.get('_source_file')}",
+        ), **style))
+
+    return "\n\n".join(sections)
+
+
 def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
     width = resolve_terminal_width(width)
-    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
-
-    def panel(title, rows):
-        wrapped = []
-        for row in rows:
-            for line in strip_ansi(row).split("\n"):
-                wrapped.extend(wrapper.wrap(line) or [""])
-        return render_panel(wrapped, title=title, width=width, ansi=ansi, unicode=unicode)
+    style = {"width": width, "ansi": ansi, "unicode": unicode}
 
     severity = render_badge("severity", alert.get("severity", "unknown"), ansi=False)
-    summary = panel("Alert Details", (
+    summary = _render_alert_panel("Alert Details", (
         f"Rule ID: {alert.get('rule_id', 'N/A')}",
         f"Title: {alert.get('title', 'N/A')}",
         f"Severity: {severity}",
@@ -157,18 +183,20 @@ def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
         f"Risk Score: {alert.get('score', 'N/A')}",
         f"Status: {alert.get('status', 'N/A')}",
         f"Correlation: {alert.get('correlation_id', 'N/A')}",
-    ))
+    ), **style)
     panels = [summary]
 
     details = alert.get("details")
     if details:
-        panels.append(panel("Details", (f"{key}: {value}" for key, value in details.items())))
+        panels.append(_render_alert_panel(
+            "Details", (f"{key}: {value}" for key, value in details.items()), **style
+        ))
 
     mitre = alert.get("mitre")
     if mitre:
-        panels.append(panel("MITRE Mapping", (
+        panels.append(_render_alert_panel("MITRE Mapping", (
             " | ".join(str(item.get(key, "N/A")) for key in ("technique_id", "tactic", "technique"))
             for item in mitre
-        )))
+        ), **style))
 
     return "\n\n".join(panels)
