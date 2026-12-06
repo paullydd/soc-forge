@@ -597,7 +597,8 @@ def main_menu():
             sys.exit(0)
 
         else:
-            print("\nInvalid option.")
+            print()
+            error("Invalid option.")
             pause()
 
 if __name__ == "__main__":
