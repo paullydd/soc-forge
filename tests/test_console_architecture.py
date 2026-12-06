@@ -119,26 +119,25 @@ def test_reporting_preserves_handlers_without_duplicate_handoff(monkeypatch, cap
     assert "ATT&CK Coverage" not in output
 
 
-def test_system_removes_demo_from_primary_navigation_and_preserves_about(monkeypatch):
+def test_system_removes_demo_from_primary_navigation_and_preserves_about(monkeypatch, capsys):
     from soc_forge.menus import system
 
-    calls, entries = [], []
+    calls = []
     choices = iter(("6", "0"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(system, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(system, "menu_group", lambda _title: None)
-    monkeypatch.setattr(
-        system, "menu_option", lambda number, label: entries.append((number, label))
-    )
+    monkeypatch.setenv("COLUMNS", "80")
     monkeypatch.setattr(system, "show_about", lambda: calls.append("about"))
     system.system_menu(
         lambda: calls.append("pause"),
     )
 
     assert calls == ["about", "pause"]
-    assert ("1", "Platform Status") in entries
-    assert ("6", "About SOC-Forge") in entries
-    assert all("Demo" not in label and "Coming Soon" not in label for _, label in entries)
+    output = strip_ansi(capsys.readouterr().out)
+    assert "  [1] Platform Status" in output
+    assert "  [6] About SOC-Forge" in output
+    assert "Demo" not in output
+    assert "Coming Soon" not in output
 
 
 def test_informational_screen_is_bounded_read_only_and_color_independent(

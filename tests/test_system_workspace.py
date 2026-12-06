@@ -194,14 +194,13 @@ def test_about_current_capabilities_and_no_remediation_boundary():
     assert "mini detection engine" not in rendered.lower()
 
 
-def test_system_menu_structure_dispatch_and_back(monkeypatch):
+def test_system_menu_structure_dispatch_and_back(monkeypatch, capsys):
     from soc_forge.menus import system
-    calls, entries, groups = [], [], []
+    calls = []
     choices = iter(("1", "2", "3", "4", "5", "6", "0"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(system, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(system, "menu_group", groups.append)
-    monkeypatch.setattr(system, "menu_option", lambda number, label: entries.append((number, label)))
+    monkeypatch.setenv("COLUMNS", "80")
     controller = type("Controller", (), {
         "platform_status_run": lambda self: calls.append("status"),
         "configuration_run": lambda self: calls.append("config"),
@@ -212,9 +211,22 @@ def test_system_menu_structure_dispatch_and_back(monkeypatch):
     })()
     system_menu(lambda: calls.append("pause"), controller=controller)
     assert calls == ["status", "config", "assets", "storage", "environment", "about"]
-    assert entries[:7] == [("1", "Platform Status"), ("2", "Configuration"), ("3", "Rule / Asset Health"), ("4", "Repository & Storage"), ("5", "Environment"), ("6", "About SOC-Forge"), ("0", "Back")]
-    assert groups[:2] == ["PLATFORM", "INFORMATION"]
-    assert all("Demo" not in label for _, label in entries)
+    output = strip_ansi(capsys.readouterr().out)
+    menu = [
+        "PLATFORM",
+        "  [1] Platform Status",
+        "  [2] Configuration",
+        "  [3] Rule / Asset Health",
+        "  [4] Repository & Storage",
+        "  [5] Environment",
+        "INFORMATION",
+        "  [6] About SOC-Forge",
+        "  [0] Back",
+    ]
+    assert [
+        line for line in output.splitlines()
+        if line.startswith("  [") or line in ("PLATFORM", "INFORMATION")
+    ] == menu * 7
 
 
 def test_controller_uses_shared_clear_and_back_prompt(tmp_path):

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from soc_forge import __version__
-from soc_forge.ui.panels import error, menu_group, menu_option
+from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen, screen_output
 from soc_forge.ui.terminal import (
-    render_application_header, render_badge, render_breadcrumb, render_message_block,
-    render_metadata, render_panel, resolve_terminal_width,
+    render_application_header, render_badge, render_breadcrumb, render_grouped_menu,
+    render_message_block, render_metadata, render_panel, resolve_terminal_width,
 )
 
 
@@ -96,15 +96,17 @@ def system_menu(pause, controller=None):
     while True:
         begin_screen("SYSTEM")
         print(render_breadcrumb(("SOC-FORGE", "SYSTEM")))
-        menu_group("PLATFORM")
-        menu_option("1", "Platform Status")
-        menu_option("2", "Configuration")
-        menu_option("3", "Rule / Asset Health")
-        menu_option("4", "Repository & Storage")
-        menu_option("5", "Environment")
-        menu_group("INFORMATION")
-        menu_option("6", "About SOC-Forge")
-        menu_option("0", "Back")
+        print()
+        print(render_grouped_menu((
+            ("Platform", (
+                ("1", "Platform Status"),
+                ("2", "Configuration"),
+                ("3", "Rule / Asset Health"),
+                ("4", "Repository & Storage"),
+                ("5", "Environment"),
+            )),
+            ("Information", (("6", "About SOC-Forge"),)),
+        )))
         choice = input("\nSelect option: ").strip()
         if choice == "0":
             return
