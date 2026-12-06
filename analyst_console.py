@@ -445,58 +445,46 @@ def open_report(selected_report=None):
     clear_screen()
     print(render_section_header("Open Report"))
 
-    if selected_report is not None:
-        absolute_path = os.path.abspath(selected_report)
-        print(f"Report selected:\n{absolute_path}")
-        print("\nOpen with your platform browser or file manager.")
-        pause()
-        return
+    if selected_report is None:
+        report_files = [
+            "out/brute_force_report.html",
+            "out/password_spray_report.html",
+            "out/privilege_escalation_report.html",
+            "out/report.html",
+        ]
 
-    report_files = [
-        "out/brute_force_report.html",
-        "out/password_spray_report.html",
-        "out/privilege_escalation_report.html",
-        "out/report.html",
-    ]
+        available_reports = [
+            file_path for file_path in report_files if os.path.exists(file_path)
+        ]
 
-    available_reports = [
-        file_path for file_path in report_files if os.path.exists(file_path)
-    ]
+        if not available_reports:
+            warning("No reports found yet.")
+            pause()
+            return
 
-    if not available_reports:
-        warning("No reports found yet.")
-        pause()
-        return
+        print()
+        print(render_grouped_menu(
+            (("Available Reports", enumerate(available_reports, start=1)),),
+            back_option=None,
+        ))
 
-    print()
-    print(render_grouped_menu(
-        (("Available Reports", enumerate(available_reports, start=1)),),
-        back_option=None,
-    ))
+        choice = input("\nOpen report number, or press Enter to return: ").strip()
 
-    choice = input("\nOpen report number, or press Enter to return: ").strip()
+        if not choice:
+            return
 
-    if not choice:
-        return
+        if not choice.isdigit() or int(choice) < 1 or int(choice) > len(available_reports):
+            error("Invalid report number.")
+            pause()
+            return
 
-    if not choice.isdigit() or int(choice) < 1 or int(choice) > len(available_reports):
-        error("Invalid report number.")
-        pause()
-        return
+        selected_report = available_reports[int(choice) - 1]
 
-    selected_report = available_reports[int(choice) - 1]
     absolute_path = os.path.abspath(selected_report)
-
-    print("\nReport selected:")
-    print(absolute_path)
-
-    print("\nTo open it from Windows, copy this into PowerShell or Run:")
-    print(f"wslview {absolute_path}")
-
-    print("\nOr open this folder in Windows Explorer:")
-    print("explorer.exe .")
-
+    print(f"\nReport selected:\n{absolute_path}")
+    print("\nOpen with your platform browser or file manager.")
     pause()
+
 
 def main_menu():
     global _dashboard_alert_snapshot

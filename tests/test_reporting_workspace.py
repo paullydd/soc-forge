@@ -199,5 +199,20 @@ def test_open_report_picker_keeps_filtered_numbering_and_exact_path(monkeypatch,
     assert "  [1] out/password_spray_report.html" in output
     assert "  [2] out/report.html" in output
     assert "brute_force_report.html" not in output
-    assert f"Report selected:\n{selected.resolve()}\n" in output
+    confirmation = (
+        f"Report selected:\n{selected.resolve()}\n\n"
+        "Open with your platform browser or file manager.\n"
+    )
+    assert output.endswith(confirmation)
     assert calls == ["clear", "pause"]
+
+    def unexpected_prompt(_prompt):
+        pytest.fail("A preselected report should skip the picker")
+
+    monkeypatch.setattr("builtins.input", unexpected_prompt)
+    analyst_console.open_report(selected)
+
+    direct_output = capsys.readouterr().out
+    assert direct_output.endswith(confirmation)
+    assert "AVAILABLE REPORTS" not in direct_output
+    assert calls == ["clear", "pause", "clear", "pause"]
