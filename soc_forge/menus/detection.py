@@ -1,7 +1,7 @@
 from soc_forge.menus.architecture import show_architecture_notice
-from soc_forge.ui.panels import error, menu_group, menu_option
+from soc_forge.ui.panels import error, menu_option
 from soc_forge.ui.screen import begin_screen
-from soc_forge.ui.terminal import render_breadcrumb
+from soc_forge.ui.terminal import render_breadcrumb, render_grouped_menu
 
 
 def detection_menu(
@@ -19,16 +19,18 @@ def detection_menu(
         begin_screen("DETECTION")
         print(render_breadcrumb(("SOC-FORGE", "DETECTION")))
 
-        menu_group("DETECTION ENGINEERING")
-        menu_option("1", "Detection Overview")
-        menu_option("2", "Rule Catalog")
-        menu_option("3", "Detection Lab")
-        menu_option("4", "Detection Coverage")
-        menu_option("5", "Rule Explainability")
-        menu_option("6", "Detection Gaps")
-        menu_group("DETECTION RESULTS")
-        menu_option("7", "Alert Explorer")
-        menu_option("0", "Back")
+        print()
+        print(render_grouped_menu((
+            ("Detection Engineering", (
+                ("1", "Detection Overview"),
+                ("2", "Rule Catalog"),
+                ("3", "Detection Lab"),
+                ("4", "Detection Coverage"),
+                ("5", "Rule Explainability"),
+                ("6", "Detection Gaps"),
+            )),
+            ("Detection Results", (("7", "Alert Explorer"),)),
+        )))
 
         choice = input("\nSelect option: ").strip()
 

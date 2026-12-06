@@ -388,8 +388,6 @@ def test_detection_menu_dispatches_real_lab_controller(monkeypatch):
     choices = iter(("3", "0"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(detection, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(detection, "menu_group", lambda _title: None)
-    monkeypatch.setattr(detection, "menu_option", lambda *_args: None)
 
     detection.detection_menu(
         *(lambda: None for _ in range(6)),

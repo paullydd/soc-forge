@@ -28,8 +28,6 @@ def test_detection_alert_explorer_remains_reachable(monkeypatch, inputs, expecte
     choices = iter(inputs)
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
     monkeypatch.setattr(detection, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(detection, "menu_group", lambda _title: None)
-    monkeypatch.setattr(detection, "menu_option", lambda *_args: None)
 
     detection.detection_menu(
         lambda: calls.append("pause"),
@@ -40,23 +38,30 @@ def test_detection_alert_explorer_remains_reachable(monkeypatch, inputs, expecte
     assert calls == [expected]
 
 
-def test_detection_menu_has_target_architecture_and_no_stale_labels(monkeypatch):
+def test_detection_menu_has_target_architecture_and_no_stale_labels(monkeypatch, capsys):
     from soc_forge.menus import detection
 
-    entries = []
     monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
     monkeypatch.setattr(detection, "begin_screen", lambda _title: None)
-    monkeypatch.setattr(detection, "menu_group", lambda title: entries.append(("group", title)))
-    monkeypatch.setattr(
-        detection, "menu_option", lambda number, label: entries.append((number, label))
-    )
+    monkeypatch.setenv("COLUMNS", "80")
+
     detection.detection_menu(*(lambda: None for _ in range(6)))
 
-    assert ("group", "DETECTION ENGINEERING") in entries
-    assert ("group", "DETECTION RESULTS") in entries
-    assert ("3", "Detection Lab") in entries
-    assert ("7", "Alert Explorer") in entries
-    assert all("Coming Soon" not in label for _, label in entries)
+    output = strip_ansi(capsys.readouterr().out)
+    assert output.splitlines()[2:] == [
+        "DETECTION ENGINEERING",
+        "  [1] Detection Overview",
+        "  [2] Rule Catalog",
+        "  [3] Detection Lab",
+        "  [4] Detection Coverage",
+        "  [5] Rule Explainability",
+        "  [6] Detection Gaps",
+        "",
+        "DETECTION RESULTS",
+        "  [7] Alert Explorer",
+        "",
+        "  [0] Back",
+    ]
 
 
 def test_analysis_menu_is_honest_and_legacy_reconstruction_remains_in_investigations(
