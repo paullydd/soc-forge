@@ -33,7 +33,7 @@ from soc_forge.menus.detection_engineering import (
     DetectionEngineeringConsoleController,
 )
 from soc_forge.ui.loading import startup_screen as ui_startup_screen
-from soc_forge.ui.panels import menu_group, menu_option
+from soc_forge.ui.panels import error, menu_group, menu_option, success, warning
 from soc_forge.menus.investigations import investigations_menu, render_case_detail, render_case_list
 from soc_forge.menus.detection import detection_menu, render_alert_detail, render_alert_list
 from soc_forge.menus.analysis import analysis_menu
@@ -44,7 +44,7 @@ from soc_forge.menus.system import SystemConsoleController, system_menu
 from soc_forge.system_workspace import SystemWorkspaceService
 from soc_forge.dashboard.dashboard import show_dashboard
 from soc_forge.ui.screen import begin_screen, set_clear_screen
-from soc_forge.ui.terminal import render_grouped_menu, render_message_block, render_section_header
+from soc_forge.ui.terminal import render_grouped_menu, render_section_header
 from soc_forge.cases.store import load_cases_file
 from soc_forge.pipeline import AnalysisOptions, run_analysis
 from soc_forge.investigations.bootstrap import InvestigationBootstrapAdapter
@@ -221,17 +221,6 @@ def color_severity(severity):
         return Fore.GREEN + f"{icon} LOW" + Style.RESET_ALL
 
     return f"{icon} {severity.upper()}"
-
-def success(message):
-    print(Fore.GREEN + f"[+] {message}" + Style.RESET_ALL)
-
-
-def warning(message):
-    print(Fore.YELLOW + f"[!] {message}" + Style.RESET_ALL)
-
-
-def error(message):
-    print(Fore.RED + f"[-] {message}" + Style.RESET_ALL)
 
 def severity_icon(severity):
     severity = severity.lower()
@@ -514,7 +503,7 @@ def open_report(selected_report=None):
     ]
 
     if not available_reports:
-        print(render_message_block("warning", "No reports found yet."))
+        warning("No reports found yet.")
         pause()
         return
 
