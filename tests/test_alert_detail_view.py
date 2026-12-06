@@ -67,3 +67,30 @@ def test_view_alerts_wraps_rows_and_opens_selected_alert(monkeypatch, capsys):
     assert [line.split()[1] for line in lines if line.startswith("┌")] == ["[1]", "[2]"]
     body = "".join(line.strip("│ ") for line in lines if line.startswith("│"))
     assert source in body
+
+
+def test_search_alerts_renders_filtered_list_and_opens_selected_result(monkeypatch, capsys):
+    alerts = [
+        {"title": "Zulu alert", "severity": "high"},
+        {"title": "Skipped alert", "severity": "low"},
+        {"title": "Alpha alert", "severity": "high"},
+    ]
+    choices = iter(("2", " HIGH ", "2"))
+    opened = []
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setenv("COLUMNS", "80")
+    monkeypatch.setattr(analyst_console, "clear_screen", lambda: None)
+    monkeypatch.setattr(analyst_console, "load_all_alerts", lambda: alerts)
+    monkeypatch.setattr(analyst_console, "open_alert", opened.append)
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(choices))
+
+    analyst_console.search_alerts()
+
+    assert len(opened) == 1
+    assert opened[0] is alerts[2]
+    output = capsys.readouterr().out
+    assert "  [2] Search by Severity" in output
+    assert "SEARCH RESULTS" in output
+    assert "Found 2 matching alert(s)." in output
+    assert output.index("Zulu alert") < output.index("Alpha alert")
+    assert "Skipped alert" not in output

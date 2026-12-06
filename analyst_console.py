@@ -44,6 +44,7 @@ from soc_forge.menus.system import SystemConsoleController, system_menu
 from soc_forge.system_workspace import SystemWorkspaceService
 from soc_forge.dashboard.dashboard import show_dashboard
 from soc_forge.ui.screen import begin_screen, set_clear_screen
+from soc_forge.ui.terminal import render_grouped_menu
 from soc_forge.cases.store import load_cases_file
 from soc_forge.pipeline import AnalysisOptions, run_analysis
 from soc_forge.investigations.bootstrap import InvestigationBootstrapAdapter
@@ -413,19 +414,20 @@ def _dashboard_alerts():
 
 def search_alerts():
     clear_screen()
-    section_title("Search Alerts")
-
     alerts = load_all_alerts()
 
     if not alerts:
-        warning("No alerts found yet.")
+        print(render_alert_list(alerts, title="Search Alerts"))
         pause()
         return
 
-    print("[1] Search by Rule ID")
-    print("[2] Search by Severity")
-    print("[3] Search by Keyword")
-    print("[0] Return")
+    print(render_grouped_menu((
+        ("Search Alerts", (
+            ("1", "Search by Rule ID"),
+            ("2", "Search by Severity"),
+            ("3", "Search by Keyword"),
+        )),
+    ), back_option=("0", "Return")))
 
     choice = input("\nSelect search type: ").strip()
 
@@ -462,24 +464,16 @@ def search_alerts():
             return
 
     clear_screen()
-    section_title("Search Results")
+    print(render_alert_list(
+        results,
+        title="Search Results",
+        empty_message="No matching alerts found.",
+        summary=f"Found {len(results)} matching alert(s).",
+    ))
 
     if not results:
-        warning("No matching alerts found.")
         pause()
         return
-
-    print(f"Found {len(results)} matching alert(s).\n")
-
-    for index, alert in enumerate(results, start=1):
-        rule_id = alert.get("rule_id", "N/A")
-        severity = color_severity(alert.get("severity", "unknown"))
-        title = alert.get("title", "Unknown Alert")
-        timestamp = alert.get("timestamp", "N/A")
-
-        print(f"[{index}] {rule_id} | {severity} | {title}")
-        print(f"    Time: {timestamp}")
-        print()
 
     open_choice = input("Open alert number, or press Enter to return: ").strip()
 

@@ -148,15 +148,20 @@ def _render_alert_panel(title, rows, *, width, ansi, unicode):
     return render_panel(wrapped, title=title, width=width, ansi=ansi, unicode=unicode)
 
 
-def render_alert_list(alerts, *, width=None, ansi=None, unicode=True):
+def render_alert_list(
+    alerts, *, title="View Alerts", empty_message="No alerts found yet.", summary=None,
+    width=None, ansi=None, unicode=True,
+):
     width = resolve_terminal_width(width)
     style = {"width": width, "ansi": ansi, "unicode": unicode}
-    sections = [render_section_header("View Alerts", **style)]
+    sections = [render_section_header(title, **style)]
 
     if not alerts:
         sections.append(render_message_block(
-            "warning", "No alerts found yet.", width=width, ansi=ansi
+            "warning", empty_message, width=width, ansi=ansi
         ))
+    elif summary:
+        sections.append(render_message_block("info", summary, width=width, ansi=ansi))
 
     for index, alert in enumerate(alerts, start=1):
         severity = render_badge("severity", alert.get("severity", "unknown"), ansi=False)
