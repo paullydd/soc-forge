@@ -20,14 +20,16 @@ def _callbacks(calls):
         (("7", "2", "0", "0"), "search"),
     ],
 )
-def test_detection_alert_explorer_remains_reachable(monkeypatch, inputs, expected):
+def test_detection_alert_explorer_remains_reachable(monkeypatch, capsys, inputs, expected):
     from soc_forge.menus import detection
 
     calls = []
     handlers = _callbacks(calls)
     choices = iter(inputs)
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
-    monkeypatch.setattr(detection, "begin_screen", lambda _title: None)
+    screens = []
+    monkeypatch.setattr(detection, "begin_screen", screens.append)
+    monkeypatch.setenv("COLUMNS", "80")
 
     detection.detection_menu(
         lambda: calls.append("pause"),
@@ -36,6 +38,11 @@ def test_detection_alert_explorer_remains_reachable(monkeypatch, inputs, expecte
     )
 
     assert calls == [expected]
+
+    assert screens == ["DETECTION", "ALERT EXPLORER", "ALERT EXPLORER", "DETECTION"]
+    output = strip_ansi(capsys.readouterr().out)
+    submenu = "\n".join(("ALERTS", "  [1] View Alerts", "  [2] Search Alerts", "", "  [0] Back"))
+    assert output.count(submenu) == 2
 
 
 def test_detection_menu_has_target_architecture_and_no_stale_labels(monkeypatch, capsys):

@@ -1,5 +1,5 @@
 from soc_forge.menus.architecture import show_architecture_notice
-from soc_forge.ui.panels import error, menu_option
+from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
 from soc_forge.ui.terminal import render_breadcrumb, render_grouped_menu
 
@@ -109,9 +109,13 @@ def alert_explorer(view_alerts, search_alerts, pause):
     while True:
         begin_screen("ALERT EXPLORER")
         print(render_breadcrumb(("SOC-FORGE", "DETECTION", "ALERT EXPLORER")))
-        menu_option("1", "View Alerts")
-        menu_option("2", "Search Alerts")
-        menu_option("0", "Back")
+        print()
+        print(render_grouped_menu((
+            ("Alerts", (
+                ("1", "View Alerts"),
+                ("2", "Search Alerts"),
+            )),
+        )))
         choice = input("\nSelect option: ").strip()
         if choice == "1":
             view_alerts()
