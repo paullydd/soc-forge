@@ -34,7 +34,7 @@ from soc_forge.menus.detection_engineering import (
 )
 from soc_forge.ui.loading import startup_screen as ui_startup_screen
 from soc_forge.ui.panels import menu_group, menu_option
-from soc_forge.menus.investigations import investigations_menu, render_case_list
+from soc_forge.menus.investigations import investigations_menu, render_case_detail, render_case_list
 from soc_forge.menus.detection import detection_menu, render_alert_detail, render_alert_list
 from soc_forge.menus.analysis import analysis_menu
 from soc_forge.menus.threat_activity import ThreatActivityConsoleController
@@ -286,76 +286,9 @@ def view_cases():
 
 def open_case(case):
     clear_screen()
-
-    header = case.get("header", {})
-
-    case_id = header.get("title", case.get("case_id", case.get("id", "UNKNOWN CASE")))
-    threat = header.get("severity", case.get("threat_level", case.get("severity", "UNKNOWN")))
-    score = header.get("score", case.get("risk_score", case.get("score", "N/A")))
-    details = header.get("details", {})
-
-    print(case_id)
-    print("=" * 50)
-    print(f"Threat Level: {threat}")
-    print(f"Risk Score: {score}")
-
-    summary = case.get("summary", case.get("analyst_summary", case.get("story", "")))
-
-    if summary:
-        print("\nAnalyst Summary")
-        print("-" * 50)
-        print(summary)
-
-    timeline = case.get("timeline", [])
-
-    if timeline:
-        print("\nTimeline")
-        print("-" * 50)
-
-        for item in timeline:
-            if isinstance(item, dict):
-                timestamp = item.get("timestamp", item.get("time", "Unknown time"))
-                event = item.get("event", item.get("description", item.get("rule_name", "Unknown event")))
-                print(f"{timestamp} - {event}")
-            else:
-                print(item)
-
-    evidence = case.get("evidence", [])
-
-    if evidence:
-        print("\nEvidence")
-        print("-" * 50)
-
-        for item in evidence:
-            if isinstance(item, dict):
-                for key, value in item.items():
-                    print(f"{key}: {value}")
-                print()
-            else:
-                print(item)
-
-    mitre = case.get("mitre", case.get("mitre_techniques", []))
-
-    if mitre:
-        print("\nMITRE Techniques")
-        print("-" * 50)
-
-        for technique in mitre:
-            print(f"- {technique}")
-
-    recommendations = details.get(
-        "recommended_actions",
-        case.get("recommended_actions", case.get("recommendations", []))
-    )
-
-    if recommendations:
-        print("\nRecommended Actions")
-        print("-" * 50)
-
-        for action in recommendations:
-            print(f"- {action}")
-
+    print(render_case_detail(case))
     pause()
+
 
 def clear_screen():
     if not sys.stdout.isatty() or os.getenv("TERM", "").lower() == "dumb":

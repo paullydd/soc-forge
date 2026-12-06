@@ -50,6 +50,23 @@ def investigations_menu(
             pause()
 
 
+def _case_identity(case, fallback_title):
+    header = case.get("header", {})
+    title = header.get("title", case.get("case_id", case.get("id", fallback_title)))
+    threat = header.get("severity", case.get("threat_level", case.get("severity", "UNKNOWN")))
+    score = header.get("score", case.get("risk_score", case.get("score", "N/A")))
+    return title, threat, score
+
+
+def _render_case_panel(title, rows, *, width, ansi, unicode):
+    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
+    wrapped = []
+    for row in rows:
+        for line in strip_ansi(row).split("\n"):
+            wrapped.extend(wrapper.wrap(line) or [""])
+    return render_panel(wrapped, title=title, width=width, ansi=ansi, unicode=unicode)
+
+
 def render_case_list(cases, *, width=None, ansi=None, unicode=True):
     width = resolve_terminal_width(width)
     style = {"width": width, "ansi": ansi, "unicode": unicode}
@@ -60,16 +77,65 @@ def render_case_list(cases, *, width=None, ansi=None, unicode=True):
             width=width, ansi=ansi,
         ))
 
-    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
     for index, case in enumerate(cases, start=1):
-        header = case.get("header", {})
-        title = header.get("title", case.get("case_id", case.get("id", f"CASE-{index:03}")))
-        threat = header.get("severity", case.get("threat_level", case.get("severity", "UNKNOWN")))
-        score = header.get("score", case.get("risk_score", case.get("score", "N/A")))
-        rows = (
-            *wrapper.wrap(strip_ansi(title)),
-            *wrapper.wrap(strip_ansi(f"Threat: {threat} | Score: {score}")),
-        )
-        sections.append(render_panel(rows, title=f"[{index}]", **style))
+        title, threat, score = _case_identity(case, f"CASE-{index:03}")
+        sections.append(_render_case_panel(
+            f"[{index}]", (title, f"Threat: {threat} | Score: {score}"), **style
+        ))
 
     return "\n\n".join(sections)
+
+
+def _case_timeline_row(item):
+    if not isinstance(item, dict):
+        return str(item)
+    timestamp = item.get("timestamp", item.get("time", "Unknown time"))
+    event = item.get(
+        "event", item.get("description", item.get("rule_name", item.get("title", "Unknown event")))
+    )
+    return f"{timestamp} - {event}"
+
+
+def _case_evidence_rows(evidence):
+    for item in evidence:
+        if isinstance(item, dict):
+            yield from (f"{key}: {value}" for key, value in item.items())
+            yield ""
+        else:
+            yield str(item)
+
+
+def render_case_detail(case, *, width=None, ansi=None, unicode=True):
+    width = resolve_terminal_width(width)
+    style = {"width": width, "ansi": ansi, "unicode": unicode}
+    title, threat, score = _case_identity(case, "UNKNOWN CASE")
+    panels = [_render_case_panel(
+        "Case Details", (title, f"Threat Level: {threat}", f"Risk Score: {score}"), **style
+    )]
+
+    summary = case.get("summary", case.get("analyst_summary", case.get("story", "")))
+    if summary:
+        panels.append(_render_case_panel("Analyst Summary", (summary,), **style))
+
+    timeline = case.get("timeline", [])
+    if timeline:
+        panels.append(_render_case_panel("Timeline", map(_case_timeline_row, timeline), **style))
+
+    evidence = case.get("evidence", [])
+    if evidence:
+        panels.append(_render_case_panel("Evidence", _case_evidence_rows(evidence), **style))
+
+    mitre = case.get("mitre", case.get("mitre_techniques", []))
+    if mitre:
+        panels.append(_render_case_panel("MITRE Techniques", (f"- {item}" for item in mitre), **style))
+
+    details = case.get("header", {}).get("details", {})
+    recommendations = details.get(
+        "recommended_actions", case.get("recommended_actions", case.get("recommendations", []))
+    )
+    if recommendations:
+        panels.append(_render_case_panel(
+            "Recommended Actions", (f"- {action}" for action in recommendations), **style
+        ))
+
+    return "\n\n".join(panels)
