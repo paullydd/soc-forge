@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import sys
 import json
-from colorama import Fore, Style, init
+from colorama import init
 import time
 import sys
 from soc_forge.attack_activity import AttackActivityService
@@ -207,45 +207,6 @@ def build_system_controller(workspace_controller):
 def startup_screen():
     ui_startup_screen(clear_screen)
 
-def color_severity(severity):
-    severity = severity.lower()
-    icon = severity_icon(severity)
-
-    if severity == "high":
-        return Fore.RED + f"{icon} HIGH" + Style.RESET_ALL
-
-    if severity == "medium":
-        return Fore.YELLOW + f"{icon} MEDIUM" + Style.RESET_ALL
-
-    if severity == "low":
-        return Fore.GREEN + f"{icon} LOW" + Style.RESET_ALL
-
-    return f"{icon} {severity.upper()}"
-
-def severity_icon(severity):
-    severity = severity.lower()
-
-    if severity == "high":
-        return "🔴"
-    if severity == "medium":
-        return "🟡"
-    if severity == "low":
-        return "🟢"
-
-    return "⚪"
-
-def section_title(title):
-    print()
-    print(Fore.CYAN + "=" * 50 + Style.RESET_ALL)
-    print(Fore.CYAN + title.upper().center(50) + Style.RESET_ALL)
-    print(Fore.CYAN + "=" * 50 + Style.RESET_ALL)
-
-BANNER = Fore.CYAN + """
-==================================================
-SOC-FORGE v1.2
-Security Operations Platform
-==================================================
-""" + Style.RESET_ALL
 
 def load_cases():
     return load_cases_file("out/cases.json")
