@@ -1,7 +1,16 @@
+from textwrap import TextWrapper
+
 from soc_forge.menus.architecture import show_architecture_notice
 from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
-from soc_forge.ui.terminal import render_breadcrumb, render_grouped_menu
+from soc_forge.ui.terminal import (
+    render_badge,
+    render_breadcrumb,
+    render_grouped_menu,
+    render_panel,
+    resolve_terminal_width,
+    strip_ansi,
+)
 
 
 def detection_menu(
@@ -126,3 +135,40 @@ def alert_explorer(view_alerts, search_alerts, pause):
         else:
             error("Invalid option.")
             pause()
+
+
+def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
+    width = resolve_terminal_width(width)
+    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
+
+    def panel(title, rows):
+        wrapped = []
+        for row in rows:
+            for line in strip_ansi(row).split("\n"):
+                wrapped.extend(wrapper.wrap(line) or [""])
+        return render_panel(wrapped, title=title, width=width, ansi=ansi, unicode=unicode)
+
+    severity = render_badge("severity", alert.get("severity", "unknown"), ansi=False)
+    summary = panel("Alert Details", (
+        f"Rule ID: {alert.get('rule_id', 'N/A')}",
+        f"Title: {alert.get('title', 'N/A')}",
+        f"Severity: {severity}",
+        f"Timestamp: {alert.get('timestamp', 'N/A')}",
+        f"Risk Score: {alert.get('score', 'N/A')}",
+        f"Status: {alert.get('status', 'N/A')}",
+        f"Correlation: {alert.get('correlation_id', 'N/A')}",
+    ))
+    panels = [summary]
+
+    details = alert.get("details")
+    if details:
+        panels.append(panel("Details", (f"{key}: {value}" for key, value in details.items())))
+
+    mitre = alert.get("mitre")
+    if mitre:
+        panels.append(panel("MITRE Mapping", (
+            " | ".join(str(item.get(key, "N/A")) for key in ("technique_id", "tactic", "technique"))
+            for item in mitre
+        )))
+
+    return "\n\n".join(panels)

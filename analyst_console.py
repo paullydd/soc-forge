@@ -35,7 +35,7 @@ from soc_forge.menus.detection_engineering import (
 from soc_forge.ui.loading import startup_screen as ui_startup_screen
 from soc_forge.ui.panels import menu_group, menu_option
 from soc_forge.menus.investigations import investigations_menu
-from soc_forge.menus.detection import detection_menu
+from soc_forge.menus.detection import detection_menu, render_alert_detail
 from soc_forge.menus.analysis import analysis_menu
 from soc_forge.menus.threat_activity import ThreatActivityConsoleController
 from soc_forge.threat_activity import ThreatActivityOverviewService
@@ -495,39 +495,7 @@ def search_alerts():
 
 def open_alert(alert):
     clear_screen()
-    section_title("Alert Details")
-    print("=" * 50)
-
-    print(f"Rule ID:      {alert.get('rule_id', 'N/A')}")
-    print(f"Title:        {alert.get('title', 'N/A')}")
-    print(f"Severity:     {color_severity(alert.get('severity', 'unknown'))}")
-    print(f"Timestamp:    {alert.get('timestamp', 'N/A')}")
-    print(f"Risk Score:   {alert.get('score', 'N/A')}")
-    print(f"Status:       {alert.get('status', 'N/A')}")
-    print(f"Correlation:  {alert.get('correlation_id', 'N/A')}")
-
-    details = alert.get("details", {})
-
-    if details:
-        print("\nDetails")
-        print("-" * 50)
-
-        for key, value in details.items():
-            print(f"{key}: {value}")
-
-    mitre = alert.get("mitre", [])
-
-    if mitre:
-        print("\nMITRE Mapping")
-        print("-" * 50)
-
-        for item in mitre:
-            tactic = item.get("tactic", "N/A")
-            technique = item.get("technique", "N/A")
-            technique_id = item.get("technique_id", "N/A")
-
-            print(f"{technique_id} | {tactic} | {technique}")
-
+    print(render_alert_detail(alert))
     pause()
 
 def view_alerts():
