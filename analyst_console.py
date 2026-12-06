@@ -34,7 +34,7 @@ from soc_forge.menus.detection_engineering import (
 )
 from soc_forge.ui.loading import startup_screen as ui_startup_screen
 from soc_forge.ui.panels import menu_group, menu_option
-from soc_forge.menus.investigations import investigations_menu
+from soc_forge.menus.investigations import investigations_menu, render_case_list
 from soc_forge.menus.detection import detection_menu, render_alert_detail, render_alert_list
 from soc_forge.menus.analysis import analysis_menu
 from soc_forge.menus.threat_activity import ThreatActivityConsoleController
@@ -264,25 +264,12 @@ def load_cases():
 
 def view_cases():
     clear_screen()
-    print("VIEW CASES")
-    print("-" * 50)
-
     cases = load_cases()
+    print(render_case_list(cases))
 
     if not cases:
-        warning("No case file found yet.")
-        print("\nRun an analysis or simulation first.")
         pause()
         return
-
-    for index, case in enumerate(cases, start=1):
-        header = case.get("header", {})
-
-        case_id = header.get("title", case.get("case_id", case.get("id", f"CASE-{index:03}")))
-        threat = header.get("severity", case.get("threat_level", case.get("severity", "UNKNOWN")))
-        score = header.get("score", case.get("risk_score", case.get("score", "N/A")))
-
-        print(f"[{index}] {case_id} | Threat: {threat} | Score: {score}")
 
     choice = input("\nOpen case number, or press Enter to return: ").strip()
 
