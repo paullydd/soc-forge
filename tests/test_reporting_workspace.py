@@ -174,3 +174,30 @@ def test_controller_report_opener_and_export_handoff_instruction(tmp_path):
     controller.export_run()
     assert "Investigation Workspaces > Handoff" in "\n".join(output)
     assert "ATT&CK Coverage" not in render_export_center(ansi=False)
+
+
+def test_open_report_picker_keeps_filtered_numbering_and_exact_path(monkeypatch, tmp_path, capsys):
+    import analyst_console
+
+    monkeypatch.chdir(tmp_path)
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    (output_dir / "password_spray_report.html").touch()
+    selected = output_dir / "report.html"
+    selected.touch()
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setenv("COLUMNS", "80")
+    calls = []
+    monkeypatch.setattr(analyst_console, "clear_screen", lambda: calls.append("clear"))
+    monkeypatch.setattr(analyst_console, "pause", lambda: calls.append("pause"))
+    monkeypatch.setattr("builtins.input", lambda _prompt: "2")
+
+    analyst_console.open_report()
+
+    output = capsys.readouterr().out
+    assert "OPEN REPORT" in output
+    assert "  [1] out/password_spray_report.html" in output
+    assert "  [2] out/report.html" in output
+    assert "brute_force_report.html" not in output
+    assert f"Report selected:\n{selected.resolve()}\n" in output
+    assert calls == ["clear", "pause"]

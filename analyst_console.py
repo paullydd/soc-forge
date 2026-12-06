@@ -44,7 +44,7 @@ from soc_forge.menus.system import SystemConsoleController, system_menu
 from soc_forge.system_workspace import SystemWorkspaceService
 from soc_forge.dashboard.dashboard import show_dashboard
 from soc_forge.ui.screen import begin_screen, set_clear_screen
-from soc_forge.ui.terminal import render_grouped_menu
+from soc_forge.ui.terminal import render_grouped_menu, render_message_block, render_section_header
 from soc_forge.cases.store import load_cases_file
 from soc_forge.pipeline import AnalysisOptions, run_analysis
 from soc_forge.investigations.bootstrap import InvestigationBootstrapAdapter
@@ -493,8 +493,7 @@ def get_dashboard_stats(workspace_service=None):
 
 def open_report(selected_report=None):
     clear_screen()
-    print("OPEN REPORT")
-    print("-" * 50)
+    print(render_section_header("Open Report"))
 
     if selected_report is not None:
         absolute_path = os.path.abspath(selected_report)
@@ -515,12 +514,15 @@ def open_report(selected_report=None):
     ]
 
     if not available_reports:
-        warning("No reports found yet.")
+        print(render_message_block("warning", "No reports found yet."))
         pause()
         return
 
-    for index, file_path in enumerate(available_reports, start=1):
-        print(f"[{index}] {file_path}")
+    print()
+    print(render_grouped_menu(
+        (("Available Reports", enumerate(available_reports, start=1)),),
+        back_option=None,
+    ))
 
     choice = input("\nOpen report number, or press Enter to return: ").strip()
 
