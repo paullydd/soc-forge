@@ -191,16 +191,33 @@ def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
     ), **style)
     panels = [summary]
 
-    details = alert.get("details")
-    if details:
-        panels.append(_render_alert_panel(
-            "Details", (f"{key}: {value}" for key, value in details.items()), **style
-        ))
+    details = alert.get("details") or {}
+    evidence_rows = []
+    detail_rows = []
+    for key, value in details.items():
+        if key == "evidence" and isinstance(value, list) and value:
+            for item in value:
+                if isinstance(item, dict) and item:
+                    evidence_rows.append(" | ".join(
+                        f"{field}: {field_value}" for field, field_value in item.items()
+                    ))
+                else:
+                    evidence_rows.append(str(item))
+        else:
+            detail_rows.append(f"{key}: {value}")
+    if detail_rows:
+        panels.append(_render_alert_panel("Details", detail_rows, **style))
+    if evidence_rows:
+        panels.append(_render_alert_panel("Evidence", evidence_rows, **style))
 
     mitre = alert.get("mitre")
     if mitre:
         panels.append(_render_alert_panel("MITRE Mapping", (
-            " | ".join(str(item.get(key, "N/A")) for key in ("technique_id", "tactic", "technique"))
+            " | ".join(str(value) for value in (
+                item.get("technique_id") or item.get("id"),
+                item.get("tactic"),
+                item.get("technique"),
+            ) if value) or "Mapping unavailable"
             for item in mitre
         ), **style))
 

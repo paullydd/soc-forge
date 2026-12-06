@@ -94,3 +94,30 @@ def test_search_alerts_renders_filtered_list_and_opens_selected_result(monkeypat
     assert "Found 2 matching alert(s)." in output
     assert output.index("Zulu alert") < output.index("Alpha alert")
     assert "Skipped alert" not in output
+
+
+def test_correlated_alert_renders_evidence_rows_and_stored_mitre_ids():
+    alert = {
+        "details": {
+            "host": "WS-ENG-01",
+            "evidence": [
+                {"rule_id": "SOCF-006", "timestamp": "2026-12-04T18:14:15Z"},
+                {"rule_id": "SOCF-005", "timestamp": "2026-12-04T18:16:15Z"},
+            ],
+        },
+        "mitre": [
+            {"id": "T1053", "tactic": "Persistence", "technique": "Scheduled Task/Job"},
+            {"id": "T1021", "tactic": "Lateral Movement", "technique": "Remote Services"},
+            {"tactic": "Execution", "technique": "Interpreter"},
+        ],
+    }
+
+    output = render_alert_detail(alert, width=80, ansi=False)
+
+    assert "─ Evidence " in output
+    assert "rule_id: SOCF-006 | timestamp: 2026-12-04T18:14:15Z" in output
+    assert "rule_id: SOCF-005 | timestamp: 2026-12-04T18:16:15Z" in output
+    assert output.index("SOCF-006") < output.index("SOCF-005")
+    assert "T1053 | Persistence | Scheduled Task/Job" in output
+    assert "T1021 | Lateral Movement | Remote Services" in output
+    assert "│ Execution | Interpreter" in output
