@@ -46,15 +46,12 @@ function operationsTypeLabel(item) {
   return item.item_type === 'response_action' ? 'Response Action' : 'Uncovered Finding';
 }
 
-async function openOperationsSource(item) {
-  await openInvestigation(item.investigation_id);
-  setView('investigations');
+async function openOperationsSource(item, trigger) {
   const isAction = item.item_type === 'response_action';
-  const tab = isAction ? 'response' : 'findings';
-  setInvestigationTab(tab);
-  if (isAction) await openResponseAction(item.source_id);
-  else await openFinding(item.source_id, item.investigation_id);
-  document.querySelector(`#investigation-tab-${tab}`)?.focus();
+  await openInvestigationFromView(item.investigation_id, trigger, isAction ? 'response' : 'findings', async () => {
+    if (isAction) await openResponseAction(item.source_id);
+    else await openFinding(item.source_id, item.investigation_id);
+  });
 }
 
 function operationsFact(label, value, className) {
@@ -108,7 +105,7 @@ function renderOperationsDetail(item) {
     'primary-button',
   );
   button.type = 'button';
-  button.addEventListener('click', () => openOperationsSource(item).catch((error) => {
+  button.addEventListener('click', () => openOperationsSource(item, button).catch((error) => {
     const status = document.querySelector('#operationsStatus');
     if (status) status.textContent = error.message;
   }));

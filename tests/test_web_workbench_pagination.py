@@ -202,3 +202,43 @@ assert.equal(alerts.children[0], previousAlerts);
 assert.equal(document.activeElement, commandLink);
 assert.equal(back.hidden, true);
 """, source="detection_workspace.js")
+
+
+def test_investigation_source_return_restores_view_and_focus():
+    run_browser_script("""
+(async () => {
+  const state = global.state = { view: 'operations', investigationTab: 'summary' };
+  const back = new Element('button');
+  const trigger = Object.assign(new Element('button'), { isConnected: true });
+  global.$ = () => back;
+  global.setView = (view) => { state.view = view; };
+  document.querySelectorAll = () => [];
+  const opened = [];
+  openInvestigation = async (id) => { opened.push(id); };
+
+  await openInvestigationFromView('INV-001', trigger, 'response', async () => {
+    assert.equal(state.view, 'operations');
+    opened.push('response detail');
+  });
+  assert.deepEqual(opened, ['INV-001', 'response detail']);
+  assert.equal(state.view, 'investigations');
+  assert.equal(state.investigationTab, 'response');
+  assert.equal(back.textContent, 'Back to Operations Queue');
+  assert.equal(document.activeElement, back);
+
+  returnToInvestigationSource();
+  assert.equal(state.view, 'operations');
+  assert.equal(document.activeElement, trigger);
+  assert.equal(back.hidden, true);
+
+  openInvestigation = async () => { state.view = 'analysis'; };
+  await openInvestigationFromView('INV-002', trigger, 'findings', () => {
+    assert.fail('A stale link must not open its detail');
+  });
+  assert.equal(state.view, 'analysis');
+  assert.equal(back.hidden, true);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source="investigations.js")

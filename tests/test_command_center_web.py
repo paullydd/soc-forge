@@ -55,7 +55,7 @@ def test_top_attention_reuses_operations_queue_order_and_is_bounded():
     app = source["app.js"]
     assert "state.operationsQueue?.operational_summary?.top_items" in command
     assert ".top_items.slice(0, 4)" in command
-    assert "openOperationsSource(item)" in command
+    assert "openOperationsSource(item, open)" in command
     assert "priority_basis[0]" in command
     assert "caseRisk(" not in command
     assert "risk_score" not in command
@@ -71,7 +71,7 @@ def test_recent_activity_is_bounded_reverse_chronological_and_attributed():
     assert "kind: 'Investigation'" in command
     assert ".sort((left, right) => String(right.timestamp).localeCompare(String(left.timestamp))" in command
     assert ".slice(0, 7)" in command
-    assert "openInvestigation(item.investigationId)" in command
+    assert "openInvestigationFromView(item.investigationId, row)" in command
     assert "No current timestamped activity is available." in command
 
 

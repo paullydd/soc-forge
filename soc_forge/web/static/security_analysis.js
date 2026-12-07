@@ -125,10 +125,7 @@ function investigationButton(investigationId) {
   const button = analysisNode('button', investigationId, 'link-button mono');
   button.type = 'button';
   button.addEventListener('click', () => {
-    openInvestigation(investigationId).then(() => {
-      setView('investigations');
-      setInvestigationTab('summary');
-    }).catch(showAnalysisError);
+    openInvestigationFromView(investigationId, button).catch(showAnalysisError);
   });
   return button;
 }

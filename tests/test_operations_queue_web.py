@@ -424,7 +424,7 @@ def test_web_operations_contract_uses_safe_dom_and_existing_source_workflows():
     assert "localStorage" not in source
     for forbidden in ("Acknowledge", "Dismiss Queue Item", "Snooze", "Escalate"):
         assert forbidden not in source
-    assert "openInvestigation(item.investigation_id)" in source
+    assert "openInvestigationFromView(item.investigation_id, trigger" in source
     assert "await openResponseAction(item.source_id)" in source
     assert "openFinding(item.source_id, item.investigation_id)" in source
     assert "${findingBase(investigationId)}/${encodeURIComponent(findingId)}" in findings_source

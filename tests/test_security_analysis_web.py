@@ -63,8 +63,7 @@ def test_entity_explorer_is_exact_safe_dom_and_has_clean_pivots():
     assert "replaceChildren" in source
     assert "innerHTML" not in source
     assert "URLSearchParams" in source
-    assert "openInvestigation(investigationId)" in source
-    assert "setInvestigationTab('summary')" in source
+    assert "openInvestigationFromView(investigationId, button)" in source
     assert "setAnalysisTab('hunts')" in source
     assert "Observed entities" in source
     assert "selectDiscoveredEntity(entity)" in source

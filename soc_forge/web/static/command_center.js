@@ -71,7 +71,7 @@ function renderCommandAttention() {
       : item.reason;
     const open = commandNode('button', item.item_type === 'response_action' ? 'Open Action' : 'Open Finding');
     open.type = 'button';
-    open.addEventListener('click', () => openOperationsSource(item).catch((error) => {
+    open.addEventListener('click', () => openOperationsSource(item, open).catch((error) => {
       target.replaceChildren(commandNode('div', error.message, 'notice'));
     }));
     row.append(
@@ -137,8 +137,7 @@ function renderCommandRecentActivity() {
     );
     row.addEventListener('click', () => {
       if (item.investigationId) {
-        openInvestigation(item.investigationId)
-          .then(() => setView('investigations'))
+        openInvestigationFromView(item.investigationId, row)
           .catch((error) => target.replaceChildren(commandNode('div', error.message, 'notice')));
       } else {
         if (item.detectionTab) {

@@ -68,7 +68,44 @@ async function openInvestigation(investigationId) {
   renderInvestigations();
 }
 
-async function createInvestigationFromCase(caseItem) {
+let investigationOrigin = null;
+
+function setInvestigationOrigin(origin) {
+  investigationOrigin = origin;
+  const back = $('#backToInvestigationSourceButton');
+  back.hidden = !origin;
+  if (origin) {
+    const labels = {
+      operations: 'Operations Queue', overview: 'Command Center',
+      analysis: 'Security Analysis', cases: 'case details',
+    };
+    back.textContent = 'Back to ' + labels[origin.view];
+  }
+}
+
+function returnToInvestigationSource() {
+  const origin = investigationOrigin;
+  if (!origin) return;
+  setInvestigationOrigin(null);
+  setView(origin.view);
+  if (origin.trigger?.isConnected) origin.trigger.focus();
+  else $(`.nav-tab[data-view="${origin.view}"]`)?.focus();
+}
+
+async function openInvestigationFromView(investigationId, trigger, tab = 'summary', loadDetail) {
+  const origin = { view: state.view, trigger };
+  await openInvestigation(investigationId);
+  if (state.view !== origin.view || !trigger?.isConnected) return;
+  if (loadDetail) await loadDetail();
+  if (state.view !== origin.view || !trigger.isConnected) return;
+  setInvestigationOrigin(origin);
+  setView('investigations');
+  setInvestigationTab(tab);
+  $('#backToInvestigationSourceButton').focus();
+}
+
+async function createInvestigationFromCase(caseItem, trigger) {
+  const origin = { view: state.view, trigger };
   const investigationId = window.prompt('Investigation ID');
   if (investigationId === null) return;
   const title = window.prompt(
@@ -96,8 +133,12 @@ async function createInvestigationFromCase(caseItem) {
   await loadEvidenceSelections();
   await loadReasoning();
   await loadInvestigationSummaries();
-  setView('investigations');
   renderInvestigations();
+  if (state.view !== origin.view || !trigger?.isConnected) return;
+  setInvestigationOrigin(origin);
+  setView('investigations');
+  setInvestigationTab('summary');
+  $('#backToInvestigationSourceButton').focus();
 }
 
 async function updateActiveInvestigation(path, body, method = 'POST') {
@@ -185,6 +226,7 @@ function showInvestigationPane(detailOpen) {
 }
 
 function returnToInvestigationList() {
+  setInvestigationOrigin(null);
   showInvestigationPane(false);
   let row = $('#investigationList .case-row.active');
   if (!row) {
@@ -221,6 +263,7 @@ function renderInvestigationList(activeId) {
     Array.from(rows.children).forEach((button) => {
       button.addEventListener('click', async () => {
         try {
+          setInvestigationOrigin(null);
           await openInvestigation(button.dataset.investigationId);
           if (state.investigationDetailOpen) $('#backToInvestigationsButton').focus();
         } catch (error) {
@@ -592,6 +635,7 @@ function bindInvestigationActions(investigation) {
       { expected_revision: state.activeInvestigation.revision },
     );
     state.activeInvestigation = null;
+    setInvestigationOrigin(null);
     await loadInvestigationSummaries();
     renderInvestigations();
   });

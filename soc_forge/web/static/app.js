@@ -416,6 +416,7 @@ function setView(view) {
   const target = $(`#${view}View`);
   if (!target || !viewMetadata[view]) return;
   if (state.view === 'detection' && view !== 'detection') resetDetectionDrilldowns();
+  if (state.view === 'investigations' && view !== 'investigations') setInvestigationOrigin(null);
   state.view = view;
   document.querySelectorAll('.nav-tab').forEach((button) => {
     const active = button.dataset.view === view;
@@ -578,7 +579,7 @@ function renderCaseDetail(caseItem) {
   }
   const createButton = $('#createInvestigationButton');
   if (createButton) createButton.addEventListener('click', () => {
-    createInvestigationFromCase(caseItem).catch((error) => alert(error.message));
+    createInvestigationFromCase(caseItem, createButton).catch((error) => alert(error.message));
   });
 }
 
@@ -806,6 +807,7 @@ if ($('#confirmIngestButton')) $('#confirmIngestButton').addEventListener('click
   alert(error.message);
 }));
 $('#backToInvestigationsButton').addEventListener('click', returnToInvestigationList);
+$('#backToInvestigationSourceButton').addEventListener('click', returnToInvestigationSource);
 if ($('#refreshInvestigationsButton')) $('#refreshInvestigationsButton').addEventListener('click', () => {
   loadInvestigationSummaries().then(renderInvestigations).catch((error) => alert(error.message));
 });
