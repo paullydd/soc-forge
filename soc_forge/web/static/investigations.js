@@ -25,18 +25,25 @@ async function investigationRequest(method, path, body) {
 }
 
 async function refreshInvestigationAfterConflict(investigationId) {
+  const current = state.activeInvestigation;
+  if (current?.investigation?.investigation_id !== investigationId) return;
+  const openRequest = investigationOpenRequest;
   const response = await fetch(
     `/api/investigations/${encodeURIComponent(investigationId)}`,
     { cache: 'no-store' },
   );
   if (!response.ok) return;
-  state.activeInvestigation = await response.json();
+  const fresh = await response.json();
+  if (state.activeInvestigation !== current || investigationOpenRequest !== openRequest) return;
+  state.activeInvestigation = fresh;
   await loadInvestigationSummaries();
   await loadEvidenceSelections();
   await loadReasoning();
   await loadFindings();
   await loadResponseActions();
-  renderInvestigations();
+  if (state.activeInvestigation === fresh && investigationOpenRequest === openRequest) {
+    renderInvestigations();
+  }
 }
 
 async function loadInvestigationSummaries() {
@@ -45,27 +52,39 @@ async function loadInvestigationSummaries() {
   state.investigations = await response.json();
 }
 
+let investigationOpenRequest;
+
 async function openInvestigation(investigationId) {
-  const previousId = state.activeInvestigation?.investigation?.investigation_id;
-  const response = await fetch(
-    `/api/investigations/${encodeURIComponent(investigationId)}`,
-  );
-  const payload = await response.json();
-  if (!response.ok) {
-    throw new Error(
-      investigationErrorMessage(payload, 'Unable to open investigation'),
-    );
+  const request = {};
+  investigationOpenRequest = request;
+  const base = `/api/investigations/${encodeURIComponent(investigationId)}`;
+  let payload, selections, reasoning, findings, actions;
+  try {
+    [payload, selections, reasoning, findings, actions] = await Promise.all([
+      investigationRequest('GET', base),
+      evidenceGet(`${base}/evidence/selections`),
+      reasoningGet(`${base}/reasoning`),
+      investigationRequest('GET', `${base}/findings`),
+      fetchResponseActions(`${base}/response-actions`),
+    ]);
+  } catch (error) {
+    if (investigationOpenRequest !== request) return false;
+    throw error;
   }
+  if (investigationOpenRequest !== request) return false;
+
+  const previousId = state.activeInvestigation?.investigation?.investigation_id;
   state.activeInvestigation = payload;
   state.investigationDetailOpen = true;
   if (previousId !== investigationId) state.investigationTab = 'summary';
   state.evidenceCandidates = [];
   state.evidenceDraft = null;
-  await loadEvidenceSelections();
-  await loadReasoning();
-  await loadFindings();
-  await loadResponseActions();
+  state.evidenceSelections = selections;
+  state.reasoningSummary = reasoning;
+  state.findings = findings;
+  state.responseActions = actions;
   renderInvestigations();
+  return true;
 }
 
 let investigationOrigin = null;
@@ -94,10 +113,13 @@ function returnToInvestigationSource() {
 
 async function openInvestigationFromView(investigationId, trigger, tab = 'summary', loadDetail) {
   const origin = { view: state.view, trigger };
-  await openInvestigation(investigationId);
+  const pending = openInvestigation(investigationId);
+  const request = investigationOpenRequest;
+  if (!await pending) return;
   if (state.view !== origin.view || !trigger?.isConnected) return;
   if (loadDetail) await loadDetail();
-  if (state.view !== origin.view || !trigger.isConnected) return;
+  if (state.view !== origin.view || !trigger.isConnected || investigationOpenRequest !== request
+    || state.activeInvestigation?.investigation?.investigation_id !== investigationId) return;
   setInvestigationOrigin(origin);
   setView('investigations');
   setInvestigationTab(tab);
@@ -264,7 +286,7 @@ function renderInvestigationList(activeId) {
       button.addEventListener('click', async () => {
         try {
           setInvestigationOrigin(null);
-          await openInvestigation(button.dataset.investigationId);
+          if (!await openInvestigation(button.dataset.investigationId)) return;
           if (state.investigationDetailOpen) $('#backToInvestigationsButton').focus();
         } catch (error) {
           alert(error.message);
@@ -912,10 +934,10 @@ async function evidenceGet(path) {
 }
 
 async function loadEvidenceSelections() {
-  if (!state.activeInvestigation) return;
-  state.evidenceSelections = await evidenceGet(
-    `${activeEvidenceBase()}/selections`,
-  );
+  const current = state.activeInvestigation;
+  if (!current) return;
+  const payload = await evidenceGet(`${activeEvidenceBase()}/selections`);
+  if (state.activeInvestigation === current) state.evidenceSelections = payload;
 }
 
 function renderEvidenceSummary() {
@@ -1349,10 +1371,10 @@ async function reasoningGet(path) {
 }
 
 async function loadReasoning() {
-  if (!state.activeInvestigation) return;
-  state.reasoningSummary = await reasoningGet(
-    `${activeReasoningBase()}/reasoning`,
-  );
+  const current = state.activeInvestigation;
+  if (!current) return;
+  const payload = await reasoningGet(`${activeReasoningBase()}/reasoning`);
+  if (state.activeInvestigation === current) state.reasoningSummary = payload;
 }
 
 function renderReasoningSummary() {

@@ -780,7 +780,6 @@ def test_reasoning_ui_source_contract_uses_safe_dom_and_controlled_vocabulary():
     assert "state.reasoningDraft" in source
     assert "refreshInvestigationAfterConflict" in source
     assert "payload.latest" not in source
-    assert "state.activeInvestigation = await response.json()" in source
     assert "localStorage" not in source
     general_form = source.split("async function recordWebDecision()", 1)[1]
     general_form = general_form.split("function bindReasoningActions()", 1)[0]

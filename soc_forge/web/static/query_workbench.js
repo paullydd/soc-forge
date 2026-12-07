@@ -479,8 +479,7 @@ async function inspectQueryEvidence(evidenceId, targetSelector, trigger) {
 
 async function refreshQueryWorkbench() {
   const id = state.activeInvestigation.investigation.investigation_id;
-  await openInvestigation(id);
-  await openQueryTimeline();
+  if (await openInvestigation(id)) await openQueryTimeline();
 }
 
 function bindInvestigationReplay(sourceAvailable) {

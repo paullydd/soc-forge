@@ -42,8 +42,10 @@ function findingChecks(container, legend, name, records, idField, label) {
 }
 
 async function loadFindings() {
-  if (!state.activeInvestigation) return;
+  const current = state.activeInvestigation;
+  if (!current) return;
   const payload = await investigationRequest('GET', findingBase());
+  if (state.activeInvestigation !== current) return;
   state.findings = payload;
   renderFindingCounts(payload.counts);
 }

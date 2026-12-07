@@ -18,15 +18,21 @@ function responseMessage(message, isError = false) {
   target.classList.toggle('error-text', isError);
 }
 
+async function fetchResponseActions(path) {
+  const response = await fetch(path, { cache: 'no-store' });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(investigationErrorMessage(payload, 'Unable to load response actions'));
+  return payload;
+}
+
 async function loadResponseActions() {
-  if (!state.activeInvestigation) {
+  const current = state.activeInvestigation;
+  if (!current) {
     state.responseActions = null;
     return;
   }
-  const response = await fetch(responseBase(), { cache: 'no-store' });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(investigationErrorMessage(payload, 'Unable to load response actions'));
-  state.responseActions = payload;
+  const payload = await fetchResponseActions(responseBase());
+  if (state.activeInvestigation === current) state.responseActions = payload;
 }
 
 function renderResponseActionCounts(counts = {}) {

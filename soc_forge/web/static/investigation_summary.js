@@ -234,9 +234,14 @@ async function loadInvestigationSummary() {
     state.activeInvestigation?.investigation?.investigation_id;
   if (!investigationId) return;
 
-  const summary = await investigationRequest(
-    'GET',
-    `/api/investigations/${encodeURIComponent(investigationId)}/summary`,
-  );
-  renderInvestigationSummary(summary);
+  const mount = document.querySelector('#investigationSummary');
+  try {
+    const summary = await investigationRequest(
+      'GET',
+      `/api/investigations/${encodeURIComponent(investigationId)}/summary`,
+    );
+    if (mount?.isConnected) renderInvestigationSummary(summary);
+  } catch (error) {
+    if (mount?.isConnected) throw error;
+  }
 }

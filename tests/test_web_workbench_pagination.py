@@ -214,7 +214,11 @@ def test_investigation_source_return_restores_view_and_focus():
   global.setView = (view) => { state.view = view; };
   document.querySelectorAll = () => [];
   const opened = [];
-  openInvestigation = async (id) => { opened.push(id); };
+  openInvestigation = async (id) => {
+    opened.push(id);
+    state.activeInvestigation = { investigation: { investigation_id: id } };
+    return true;
+  };
 
   await openInvestigationFromView('INV-001', trigger, 'response', async () => {
     assert.equal(state.view, 'operations');
@@ -231,7 +235,7 @@ def test_investigation_source_return_restores_view_and_focus():
   assert.equal(document.activeElement, trigger);
   assert.equal(back.hidden, true);
 
-  openInvestigation = async () => { state.view = 'analysis'; };
+  openInvestigation = async () => { state.view = 'analysis'; return true; };
   await openInvestigationFromView('INV-002', trigger, 'findings', () => {
     assert.fail('A stale link must not open its detail');
   });
@@ -242,3 +246,81 @@ def test_investigation_source_return_restores_view_and_focus():
   process.exitCode = 1;
 });
 """, source="investigations.js")
+
+
+@pytest.mark.parametrize("older_fails", [False, True])
+def test_investigation_open_ignores_superseded_payloads_and_errors(older_fails):
+    run_browser_script("""
+(async () => {
+  const state = global.state = { activeInvestigation: null };
+  const requests = new Map();
+  const rendered = [];
+  const defer = (path) => new Promise((resolve, reject) => requests.set(path, { resolve, reject }));
+  investigationRequest = (_, path) => defer(path);
+  evidenceGet = defer;
+  reasoningGet = defer;
+  global.fetchResponseActions = defer;
+  renderInvestigations = () => rendered.push(state.activeInvestigation.investigation.investigation_id);
+  function finish(id, fail = false) {
+    const base = '/api/investigations/' + id;
+    requests.get(base).resolve({ investigation: { investigation_id: id } });
+    for (const section of ['/evidence/selections', '/reasoning', '/findings', '/response-actions']) {
+      const request = requests.get(base + section);
+      if (fail && section === '/reasoning') request.reject(new Error('Stale request failed'));
+      else request.resolve(id + section);
+    }
+  }
+
+  const older = openInvestigation('OLDER');
+  const newer = openInvestigation('NEWER');
+  finish('NEWER');
+  assert.equal(await newer, true);
+  finish('OLDER', FAIL_OLDER);
+  assert.equal(await older, false);
+  assert.deepEqual(rendered, ['NEWER']);
+  assert.equal(state.evidenceSelections, 'NEWER/evidence/selections');
+  assert.equal(state.reasoningSummary, 'NEWER/reasoning');
+  assert.equal(state.findings, 'NEWER/findings');
+  assert.equal(state.responseActions, 'NEWER/response-actions');
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""".replace("FAIL_OLDER", str(older_fails).lower()), source="investigations.js")
+
+
+@pytest.mark.parametrize("switch_workspace", [False, True])
+def test_conflict_refresh_applies_only_to_its_active_investigation(switch_workspace):
+    run_browser_script("""
+(async () => {
+  const current = { investigation: { investigation_id: 'INV-001' }, revision: 1 };
+  const fresh = { investigation: current.investigation, revision: 2 };
+  const other = { investigation: { investigation_id: 'INV-002' }, revision: 1 };
+  const state = global.state = { activeInvestigation: current };
+  let finish;
+  const response = new Promise((resolve) => { finish = resolve; });
+  global.fetch = (path, options) => {
+    assert.equal(path, '/api/investigations/INV-001');
+    assert.equal(options.cache, 'no-store');
+    return response;
+  };
+  loadInvestigationSummaries = async () => {};
+  loadEvidenceSelections = async () => {};
+  loadReasoning = async () => {};
+  global.loadFindings = async () => {};
+  global.loadResponseActions = async () => {};
+  const renders = [];
+  renderInvestigations = () => renders.push(state.activeInvestigation);
+
+  const refresh = refreshInvestigationAfterConflict('INV-001');
+  if (SWITCH_WORKSPACE) state.activeInvestigation = other;
+  finish({ ok: true, json: async () => fresh });
+  await refresh;
+
+  assert.equal(state.activeInvestigation, SWITCH_WORKSPACE ? other : fresh);
+  assert.deepEqual(renders, SWITCH_WORKSPACE ? [] : [fresh]);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""".replace("SWITCH_WORKSPACE", str(switch_workspace).lower()), source="investigations.js")
