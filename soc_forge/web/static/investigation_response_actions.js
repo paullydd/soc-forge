@@ -128,11 +128,10 @@ function responseField(form, label, name, options) {
   return input;
 }
 
-function renderCreateResponseActionForm() {
+function renderCreateResponseActionForm(trigger) {
   const target = $('#responseActionWorkspace');
-  cancelWebPanelRequest(target);
-  target.replaceChildren();
-  const form = responseNode('form', undefined, 'workspace-form');
+  const form = responseNode('form', undefined, 'workspace-record evidence-selection-form workspace-form');
+  form.append(responseNode('h4', 'Create Response Action'));
   responseField(form, 'Action ID (optional)', 'action_id');
   responseField(form, 'Title', 'title');
   responseField(form, 'Description', 'description');
@@ -141,47 +140,29 @@ function renderCreateResponseActionForm() {
   responseField(form, 'Rationale', 'rationale');
   responseField(form, 'Owner', 'owner');
   responseField(form, 'Created By', 'created_by');
-  const findings = responseNode('fieldset');
-  findings.append(responseNode('legend', 'ACTIVE Findings'));
-  (state.responseActions?.active_findings || []).forEach((finding) => {
-    const label = responseNode('label');
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.name = 'finding_ids';
-    input.value = finding.finding_id;
-    label.append(input, document.createTextNode(` ${finding.finding_id} | ${finding.title}`));
-    findings.append(label);
-  });
-  form.append(findings);
+  appendInvestigationReferencePicker(form, 'ACTIVE Findings', 'finding_ids',
+    state.responseActions?.active_findings || [], (finding) => finding.finding_id,
+    (finding) => `${finding.finding_id} | ${finding.title}`);
   form.append(responseNode('p', 'SOC-Forge records analyst response workflow. It does not execute remediation.', 'evidence-warning'));
-  const submit = responseNode('button', 'Create Action');
-  submit.type = 'submit';
-  form.append(submit);
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = new FormData(form);
+  mountInvestigationForm(target, form, trigger, 'Create Action', '#viewResponseActionsButton', async (data) => {
     const findingIds = data.getAll('finding_ids');
     if (!findingIds.length) {
-      responseMessage('Select at least one ACTIVE Finding.', true);
-      return;
+      throw new Error('Select at least one ACTIVE Finding.');
     }
     const payload = Object.fromEntries(data.entries());
     payload.finding_ids = findingIds;
     payload.expected_revision = state.activeInvestigation.revision;
     if (!payload.action_id) delete payload.action_id;
-    try {
-      const created = await investigationRequest('POST', responseBase(), payload);
-      state.activeInvestigation = created;
-      await loadInvestigationSummaries();
-      await loadResponseActions();
-      renderInvestigations();
-      responseMessage(`Action created: ${created.action.action_id}`);
-    } catch (error) {
-      responseMessage(error.message, true);
-    }
+    const current = state.activeInvestigation;
+    const created = await investigationRequest('POST', responseBase(), payload);
+    if (state.activeInvestigation !== current) return false;
+    state.activeInvestigation = created;
+    await loadInvestigationSummaries();
+    await loadResponseActions();
+    if (state.activeInvestigation !== created) return false;
+    renderInvestigations();
+    responseMessage(`Action created: ${created.action.action_id}`);
   });
-  target.append(form);
-  responseMessage('Create Response Action');
 }
 
 function validResponseTransitions(status) {
@@ -286,6 +267,6 @@ function bindResponseActionActions() {
       responseMessage('No ACTIVE Findings are available for a response action.', true);
       return;
     }
-    renderCreateResponseActionForm();
+    renderCreateResponseActionForm(create);
   });
 }

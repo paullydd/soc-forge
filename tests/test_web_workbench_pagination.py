@@ -600,3 +600,52 @@ def test_inline_case_creation_keeps_optional_fields_and_loads_the_created_worksp
   process.exitCode = 1;
 });
 """, source="investigations.js")
+
+
+def test_investigation_reference_picker_preserves_existing_selections_and_updates_count():
+    run_browser_script("""
+const form = new Element('form');
+const records = [{ id: 'E-1', title: 'First' }, { id: 'E-2', title: 'Second' }];
+appendInvestigationReferencePicker(form, 'Evidence', 'evidence_ids',
+  records, (record) => record.id, (record) => record.title, ['E-2']);
+
+const [details] = form.children;
+const [summary, fieldset] = details.children;
+const [, firstLabel, secondLabel] = fieldset.children;
+const [first, firstText] = firstLabel.children;
+const [second] = secondLabel.children;
+assert.equal(details.tagName, 'details');
+assert.equal(first.name, 'evidence_ids');
+assert.equal(firstText.textContent, 'First');
+assert.equal(first.checked, false);
+assert.equal(second.checked, true);
+assert.equal(summary.textContent, 'Evidence (1 selected of 2)');
+first.checked = true;
+fieldset.dispatch('change');
+assert.equal(summary.textContent, 'Evidence (2 selected of 2)');
+""", source="investigations.js")
+
+
+def test_canceling_an_investigation_edit_form_restores_the_previous_detail():
+    run_browser_script("""
+global.state = { activeInvestigation: { investigation: { investigation_id: 'INV-001' } },
+  investigationTab: 'findings' };
+global.cancelWebPanelRequest = () => {};
+const target = Object.assign(new Element('div'), { isConnected: true });
+Object.defineProperty(target, 'childNodes', { get: () => target.children });
+const previous = new Element('article');
+const trigger = Object.assign(new Element('button'), { isConnected: true });
+const firstInput = new Element('input');
+const form = Object.assign(new Element('form'), { querySelector: () => firstInput });
+target.append(previous);
+mountInvestigationForm(target, form, trigger, 'Save', '#viewFindingsButton', () => {
+  assert.fail('Cancel must not submit the form');
+});
+
+assert.equal(document.activeElement, firstInput);
+const [controls] = form.children;
+const [, cancel] = controls.children;
+cancel.dispatch('click');
+assert.deepEqual(target.children, [previous]);
+assert.equal(document.activeElement, trigger);
+""", source="investigations.js")

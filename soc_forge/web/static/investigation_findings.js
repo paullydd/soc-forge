@@ -24,23 +24,6 @@ function selectedFindingValues(container, name) {
     .map((item) => item.value);
 }
 
-function findingChecks(container, legend, name, records, idField, label) {
-  const fieldset = findingNode('fieldset');
-  fieldset.appendChild(findingNode('legend', legend));
-  if (!records.length) fieldset.appendChild(findingNode('p', 'No available references.'));
-  records.forEach((record) => {
-    const row = findingNode('label', null, 'finding-check');
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.name = name;
-    checkbox.value = record[idField];
-    row.appendChild(checkbox);
-    row.appendChild(document.createTextNode(` ${record[idField]} | ${label(record)}`));
-    fieldset.appendChild(row);
-  });
-  container.appendChild(fieldset);
-}
-
 async function loadFindings() {
   const current = state.activeInvestigation;
   if (!current) return;
@@ -153,7 +136,7 @@ function findingSelect(form, label, name, values, selected) {
   select.name = name;
   select.required = true;
   if (!selected) {
-    const prompt = findingNode('option', 'Select confidence');
+    const prompt = findingNode('option', 'Choose ' + label.toLowerCase());
     prompt.value = '';
     prompt.disabled = true;
     prompt.selected = true;
@@ -169,11 +152,10 @@ function findingSelect(form, label, name, values, selected) {
   form.appendChild(wrapper);
 }
 
-function renderFindingForm(existing) {
+function renderFindingForm(existing, trigger) {
   const target = document.querySelector('#findingWorkspace');
-  cancelWebPanelRequest(target);
-  target.replaceChildren();
-  const form = findingNode('form', null, 'finding-form');
+  const form = findingNode('form', null, 'workspace-record evidence-selection-form finding-form');
+  form.append(findingNode('h4', existing ? 'Edit Finding' : 'Create Finding'));
   const investigation = state.activeInvestigation.investigation;
   const id = findingTextInput(form, 'Finding ID', 'finding_id', existing?.finding_id);
   id.disabled = Boolean(existing);
@@ -186,23 +168,14 @@ function renderFindingForm(existing) {
   findingTextInput(form, 'ATT&CK techniques (comma-separated)', 'attack_techniques', existing?.attack_techniques.join(', '));
   findingTextInput(form, 'Limitations (one per line)', 'limitations', existing?.limitations.join('\n'), true);
   const evidence = investigation.evidence_references.filter((item) => item.origin === 'analyst_selection');
-  findingChecks(form, 'Evidence', 'evidence_ids', evidence, 'reference_id', (item) => `${item.evidence_type} | ${item.classification}`);
-  findingChecks(form, 'Hypotheses', 'hypothesis_ids', investigation.hypotheses, 'hypothesis_id', (item) => `${item.state} | ${item.statement}`);
-  findingChecks(form, 'Decisions', 'decision_ids', investigation.decisions, 'decision_id', (item) => `${item.decision_type} | ${item.outcome}`);
-  if (existing) {
-    ['evidence_ids', 'hypothesis_ids', 'decision_ids'].forEach((name) => {
-      new Set(existing[name]).forEach((value) => {
-        const box = form.querySelector(`input[name="${name}"][value="${CSS.escape(value)}"]`);
-        if (box) box.checked = true;
-      });
-    });
-  }
-  const submit = findingNode('button', existing ? 'Update Finding' : 'Create Finding');
-  submit.type = 'submit';
-  form.appendChild(submit);
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = new FormData(form);
+  appendInvestigationReferencePicker(form, 'Evidence', 'evidence_ids', evidence,
+    (item) => item.reference_id, (item) => `${item.reference_id} | ${item.evidence_type} | ${item.classification}`, existing?.evidence_ids);
+  appendInvestigationReferencePicker(form, 'Hypotheses', 'hypothesis_ids', investigation.hypotheses,
+    (item) => item.hypothesis_id, (item) => `${item.hypothesis_id} | ${item.state} | ${item.statement}`, existing?.hypothesis_ids);
+  appendInvestigationReferencePicker(form, 'Decisions', 'decision_ids', investigation.decisions,
+    (item) => item.decision_id, (item) => `${item.decision_id} | ${item.decision_type} | ${item.outcome}`, existing?.decision_ids);
+  mountInvestigationForm(target, form, trigger, existing ? 'Update Finding' : 'Create Finding', '#viewFindingsButton', async (data) => {
+    const current = state.activeInvestigation;
     const comma = (name) => String(data.get(name) || '').split(',').map((x) => x.trim()).filter(Boolean);
     const payload = {
       title: data.get('title'), conclusion: data.get('conclusion'),
@@ -217,49 +190,40 @@ function renderFindingForm(existing) {
       expected_revision: state.activeInvestigation.revision,
     };
     if (!existing) payload.finding_id = data.get('finding_id');
-    try {
-      const result = await investigationRequest(existing ? 'PUT' : 'POST', existing ? `${findingBase()}/${encodeURIComponent(existing.finding_id)}` : findingBase(), payload);
-      state.activeInvestigation = result;
-      await loadFindings();
-      renderInvestigations();
-      findingMessage(existing ? 'Finding updated.' : 'Finding created.', false);
-    } catch (error) {
-      findingMessage(error.message, true);
-    }
+    const result = await investigationRequest(existing ? 'PUT' : 'POST', existing ? `${findingBase()}/${encodeURIComponent(existing.finding_id)}` : findingBase(), payload);
+    if (state.activeInvestigation !== current) return false;
+    state.activeInvestigation = result;
+    await loadFindings();
+    if (state.activeInvestigation !== result) return false;
+    renderInvestigations();
+    findingMessage(existing ? 'Finding updated.' : 'Finding created.', false);
   });
-  target.appendChild(form);
 }
 
-function renderSupersedeFindingForm(finding) {
+function renderSupersedeFindingForm(finding, trigger) {
   const target = document.querySelector('#findingWorkspace');
-  cancelWebPanelRequest(target);
-  target.replaceChildren();
-  const form = findingNode('form', null, 'finding-form');
-  const replacement = findingSelect(form, 'Replacement Finding', 'replacement_finding_id', state.findings.findings.filter((item) => item.lifecycle_state === 'active' && item.finding_id !== finding.finding_id).map((item) => item.finding_id), '');
+  const form = findingNode('form', null, 'workspace-record evidence-selection-form finding-form');
+  form.append(findingNode('h4', 'Supersede Finding'));
+  findingSelect(form, 'Replacement Finding', 'replacement_finding_id', state.findings.findings
+    .filter((item) => item.lifecycle_state === 'active' && item.finding_id !== finding.finding_id)
+    .map((item) => item.finding_id), '');
   findingTextInput(form, 'Reason', 'reason', '', true);
   findingTextInput(form, 'Author', 'author', '');
-  const submit = findingNode('button', 'Confirm Supersession');
-  submit.type = 'submit';
-  form.appendChild(submit);
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = new FormData(form);
-    if (!window.confirm(`Supersede ${finding.finding_id} with the selected Finding?`)) return;
-    try {
-      const result = await investigationRequest('POST', `${findingBase()}/${encodeURIComponent(finding.finding_id)}/supersede`, {
-        replacement_finding_id: data.get('replacement_finding_id'),
-        reason: data.get('reason'), author: data.get('author'),
-        expected_revision: state.activeInvestigation.revision,
-      });
-      state.activeInvestigation = result;
-      await loadFindings();
-      renderInvestigations();
-      findingMessage('Finding superseded.', false);
-    } catch (error) {
-      findingMessage(error.message, true);
-    }
+  mountInvestigationForm(target, form, trigger, 'Confirm Supersession', '#viewFindingsButton', async (data) => {
+    if (!window.confirm(`Supersede ${finding.finding_id} with the selected Finding?`)) return false;
+    const current = state.activeInvestigation;
+    const result = await investigationRequest('POST', `${findingBase()}/${encodeURIComponent(finding.finding_id)}/supersede`, {
+      replacement_finding_id: data.get('replacement_finding_id'),
+      reason: data.get('reason'), author: data.get('author'),
+      expected_revision: current.revision,
+    });
+    if (state.activeInvestigation !== current) return false;
+    state.activeInvestigation = result;
+    await loadFindings();
+    if (state.activeInvestigation !== result) return false;
+    renderInvestigations();
+    findingMessage('Finding superseded.', false);
   });
-  target.appendChild(form);
 }
 
 async function openFinding(findingId, investigationId = null, onBack = null, backLabel = 'Back to findings') {
@@ -304,11 +268,11 @@ function renderFindingDetail(target, payload, onBack, backLabel) {
   if (finding.lifecycle_state === 'active') {
     const edit = findingNode('button', 'Edit Finding');
     edit.type = 'button';
-    edit.addEventListener('click', () => renderFindingForm(finding));
+    edit.addEventListener('click', () => renderFindingForm(finding, edit));
     detail.appendChild(edit);
     const supersede = findingNode('button', 'Supersede Finding');
     supersede.type = 'button';
-    supersede.addEventListener('click', () => renderSupersedeFindingForm(finding));
+    supersede.addEventListener('click', () => renderSupersedeFindingForm(finding, supersede));
     detail.appendChild(supersede);
   } else {
     detail.appendChild(findingNode('p', 'Historical findings are read-only.', 'muted'));
@@ -350,5 +314,5 @@ function bindFindingActions() {
   const view = document.querySelector('#viewFindingsButton');
   const create = document.querySelector('#createFindingButton');
   if (view) view.addEventListener('click', () => listFindings().catch((error) => findingMessage(error.message, true)));
-  if (create) create.addEventListener('click', () => renderFindingForm(null));
+  if (create) create.addEventListener('click', () => renderFindingForm(null, create));
 }

@@ -599,6 +599,82 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
   });
 }
 
+function appendInvestigationReferencePicker(form, title, name, records, identify, describe, selected = []) {
+  const details = evidenceElement('details', 'workspace-record summary-disclosure');
+  const heading = evidenceElement('summary');
+  const fieldset = evidenceElement('fieldset');
+  fieldset.append(evidenceElement('legend', '', title));
+  const checked = new Set(selected);
+  const boxes = records.map((record) => {
+    const box = evidenceElement('input');
+    box.type = 'checkbox';
+    box.name = name;
+    box.value = identify(record);
+    box.checked = checked.has(box.value);
+    const label = evidenceElement('label', 'investigation-reference-option');
+    label.append(box, evidenceElement('span', '', describe(record)));
+    fieldset.append(label);
+    return box;
+  });
+  const updateCount = () => {
+    heading.textContent = `${title} (${boxes.filter((box) => box.checked).length} selected of ${boxes.length})`;
+  };
+  fieldset.addEventListener('change', updateCount);
+  updateCount();
+  if (!boxes.length) fieldset.append(evidenceElement('p', 'muted', 'No available references.'));
+  details.append(heading, fieldset);
+  form.append(details);
+}
+
+function mountInvestigationForm(target, form, trigger, submitLabel, fallback, submit) {
+  const previous = [...target.childNodes];
+  const investigationId = state.activeInvestigation?.investigation?.investigation_id;
+  const tab = state.investigationTab;
+  cancelWebPanelRequest(target);
+  const controls = evidenceElement('div', 'workspace-actions');
+  const save = evidenceElement('button', 'primary-button', submitLabel);
+  save.type = 'submit';
+  const cancel = evidenceElement('button', '', 'Cancel');
+  cancel.type = 'button';
+  const status = evidenceElement('p', 'muted');
+  status.setAttribute('role', 'status');
+  controls.append(save, cancel);
+  form.append(controls, status);
+  target.replaceChildren(form);
+  form.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus();
+  cancel.addEventListener('click', () => {
+    if (target.isConnected) target.replaceChildren(...previous);
+    else form.remove();
+    if (trigger?.isConnected) trigger.focus();
+    else $(fallback)?.focus();
+  });
+
+  const isCurrent = () => state.activeInvestigation?.investigation?.investigation_id === investigationId
+    && state.investigationTab === tab;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (save.disabled || !isCurrent()) return;
+    const data = new FormData(form);
+    save.disabled = cancel.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    status.textContent = 'Saving…';
+    try {
+      if (await submit(data) === false) {
+        status.textContent = '';
+        return;
+      }
+      if (isCurrent()) $(fallback)?.focus();
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (!form.isConnected) document.getElementById(target.id)?.append(form);
+      status.textContent = error.message;
+    } finally {
+      save.disabled = cancel.disabled = false;
+      form.setAttribute('aria-busy', 'false');
+    }
+  });
+}
+
 function showAnalystForm(mount, trigger, title, fields, submitValues, focusSelector, isRelevant = () => true) {
   if (!mount || mount.querySelector('[aria-busy="true"]')) return;
   const investigationId = state.activeInvestigation?.investigation?.investigation_id;
