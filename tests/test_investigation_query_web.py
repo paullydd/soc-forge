@@ -730,3 +730,34 @@ def test_replay_preserves_scoped_case_order_and_requires_active_source(query_web
     assert status == 409
     assert offline["error"]["code"] == "analysis_unavailable"
     assert repository_bytes(info) == before
+
+
+def test_case_relationships_match_terminal_graph_and_link_existing_pivots(query_web_server):
+    from soc_forge.core.investigation_graph import build_investigation_graph
+
+    info = query_web_server
+    before = repository_bytes(info)
+    graph = build_investigation_graph(info["analysis"].cases[0])
+    host = listed_entity(info, "host", "WS-LAB-01")
+
+    status, headers, payload = request(info, base("case-relationships"), include_headers=True)
+
+    assert status == 200
+    assert headers["Cache-Control"] == "no-store"
+    assert payload["case_id"] == "CASE-001"
+    assert payload["revision"] == 1
+    fields = ("source", "relationship", "target", "evidence")
+    assert [tuple(edge[key] for key in fields) for edge in payload["relationships"]] == [
+        tuple(edge[key] for key in fields) for edge in graph["edges"]
+    ]
+    assert any(
+        edge["target"] == "WS-LAB-01" and edge["target_entity_id"] == host["entity_id"]
+        for edge in payload["relationships"]
+    )
+    assert "WS-UNRELATED" not in json.dumps(payload)
+    assert repository_bytes(info) == before
+
+    info["server"].active_analysis_result = None
+    status, offline = request(info, base("case-relationships"))
+    assert status == 409
+    assert offline["error"]["code"] == "analysis_unavailable"

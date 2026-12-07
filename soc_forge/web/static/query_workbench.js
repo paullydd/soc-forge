@@ -247,10 +247,11 @@ async function browseQueryEntities(type = '') {
 }
 
 async function openQueryPivot(entity) {
+  const target = $('#workbenchContent');
   const root = `${queryBase()}/entities/${encodeURIComponent(entity.entity_id)}`;
   const categories = ['events', 'alerts', 'cases', 'evidence', 'hypotheses', 'related', 'timeline'];
   const payloads = await Promise.all(categories.map((name) => queryGet(`${root}/${name}`)));
-  const target = $('#workbenchContent');
+  if (!target?.isConnected) return;
   target.replaceChildren(queryNode('h4', '', `${entity.entity_type}: ${entity.display_value}`));
   categories.forEach((category, index) => {
     const payload = payloads[index];
@@ -359,4 +360,82 @@ function bindInvestigationReplay(sourceAvailable) {
       open.disabled = false;
     }
   });
+}
+
+function bindCaseRelationships(sourceAvailable) {
+  const open = $('#openCaseRelationshipsButton');
+  const status = $('#caseRelationshipsStatus');
+  const content = $('#caseRelationshipsContent');
+  if (!sourceAvailable) {
+    status.textContent = 'Load the matching source analysis to review case relationships.';
+  }
+
+  open.addEventListener('click', async () => {
+    open.disabled = true;
+    status.textContent = 'Loading case relationships…';
+    content.replaceChildren();
+    try {
+      const payload = await investigationRequest('GET', queryBase() + '/case-relationships');
+      if (!content.isConnected) return;
+      if (payload.revision !== state.activeInvestigation?.revision) {
+        status.textContent = 'Investigation changed. Reopen it to load its current relationships.';
+      } else if (!payload.case_id) {
+        status.textContent = 'No scoped case is available for relationship review.';
+      } else if (!payload.relationships.length) {
+        status.textContent = 'No relationships were inferred for ' + payload.case_id + '.';
+      } else {
+        status.textContent = payload.case_id + ' · ' + payload.relationships.length
+          + ' case-derived relationship(s). These links do not prove direct interaction.';
+        renderCaseRelationships(content, status, payload.relationships);
+      }
+    } catch (error) {
+      if (content.isConnected) status.textContent = error.message;
+    } finally {
+      open.disabled = false;
+    }
+  });
+}
+
+function renderCaseRelationships(content, status, relationships) {
+  const select = queryNode('select');
+  const label = queryNode('label', 'workbench-filter', 'Relationship');
+  label.append(select);
+  const detail = queryNode('div', 'workbench-row');
+  relationships.forEach((edge, index) => {
+    select.append(queryNode('option', '', (index + 1) + '. ' + edge.source + ' — '
+      + edge.relationship.replace(/_/g, ' ') + ' → ' + edge.target));
+  });
+
+  function renderSelection() {
+    const edge = relationships[select.selectedIndex];
+    detail.replaceChildren(
+      queryNode('strong', '', edge.source + ' → ' + edge.target),
+      queryNode('span', '', 'Relationship: ' + edge.relationship.replace(/_/g, ' ')),
+      queryNode('span', 'muted', 'Case evidence: ' + (edge.evidence || 'Unavailable')),
+    );
+    for (const side of ['source', 'target']) {
+      const entityId = edge[side + '_entity_id'];
+      if (!entityId) continue;
+      const button = queryNode('button', '', 'Open ' + side + ' pivot: ' + edge[side]);
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const entity = await investigationRequest('GET', queryBase() + '/entities/'
+            + encodeURIComponent(entityId));
+          if (!button.isConnected) return;
+          await openQueryPivot(entity.entity);
+          if (button.isConnected) $('#workbenchContent')?.scrollIntoView({ block: 'start' });
+        } catch (error) {
+          if (button.isConnected) status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      detail.append(button);
+    }
+  }
+
+  select.addEventListener('change', renderSelection);
+  content.replaceChildren(label, detail);
+  renderSelection();
 }

@@ -1854,6 +1854,12 @@ class SocForgeWebHandler(BaseHTTPRequestHandler):
                         no_store=True,
                     )
                     return
+                if len(segments) == 2 and segments[1] == "case-relationships":
+                    self.send_json(
+                        self.investigation_app.get_case_relationships(segments[0]),
+                        no_store=True,
+                    )
+                    return
                 if len(segments) == 2 and segments[1] == "replay":
                     self.send_json(
                         self.investigation_app.get_replay(segments[0]),

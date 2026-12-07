@@ -4,6 +4,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping
 
+from soc_forge.core.investigation_graph import build_investigation_graph
 from soc_forge.investigations.bootstrap import InvestigationBootstrapAdapter
 from soc_forge.investigations.evidence_catalog import AnalysisEvidenceCatalog
 from soc_forge.investigations.evidence_service import InvestigationEvidenceService
@@ -28,6 +29,7 @@ from soc_forge.investigations.operations_queue import OperationsQueueService
 from soc_forge.investigations.pivots import InvestigationPivotService
 from soc_forge.investigations.query_context import (
     InvestigationQueryContext,
+    normalize_entity,
     opaque_entity_id,
 )
 from soc_forge.investigations.replay import replay_event_fields
@@ -35,6 +37,7 @@ from soc_forge.investigations.snapshots import CompletedAnalysisSnapshotStore
 from soc_forge.investigations.summary import InvestigationSummaryService
 from soc_forge.investigations.query_models import (
     ENTITY_TYPES,
+    InvalidEntityValueError,
     InvestigationEntityIdentityCollisionError,
     InvestigationEntityNotFoundError,
     UnsupportedEntityTypeError,
@@ -1144,6 +1147,40 @@ class InvestigationWebApplication:
             **self._workspace_response(result),
             "action": action.to_dict(),
             "transition": action.transition_history[-1].to_dict(),
+        }
+
+    def get_case_relationships(self, investigation_id: str) -> Dict[str, Any]:
+        current, context = self._query_context(investigation_id)
+        case = context.first_scoped_case()
+        graph = build_investigation_graph(case)
+        edges = graph["edges"]
+        pivot_ids = {}
+        if edges:
+            entities = self._entity_index(context)
+            for value, node in graph["nodes"].items():
+                try:
+                    entity = normalize_entity(node["type"], value)
+                except (InvalidEntityValueError, UnsupportedEntityTypeError):
+                    continue
+                entity_id = opaque_entity_id(investigation_id, context.source_analysis_id, entity)
+                if entity_id in entities:
+                    pivot_ids[value] = entity_id
+
+        return {
+            "investigation_id": investigation_id,
+            "revision": current.revision,
+            "case_id": context.selected_case_ids[0] if case is not None else None,
+            "relationships": [
+                {
+                    "source": edge["source"],
+                    "target": edge["target"],
+                    "relationship": edge["relationship"],
+                    "evidence": edge["evidence"],
+                    "source_entity_id": pivot_ids.get(edge["source"]),
+                    "target_entity_id": pivot_ids.get(edge["target"]),
+                }
+                for edge in edges
+            ],
         }
 
     def get_replay(self, investigation_id: str) -> Dict[str, Any]:

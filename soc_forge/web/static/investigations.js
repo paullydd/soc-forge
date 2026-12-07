@@ -336,6 +336,14 @@ function renderInvestigations() {
           </div>
           <div id="investigationReplayEvent" role="status" aria-atomic="true"></div>
         </section>
+        <section class="workbench-content" aria-labelledby="caseRelationshipsHeading">
+          <h4 id="caseRelationshipsHeading">Case Relationships</h4>
+          <div class="workspace-actions">
+            <button id="openCaseRelationshipsButton" type="button">Browse Case Relationships</button>
+          </div>
+          <p id="caseRelationshipsStatus" role="status"></p>
+          <div id="caseRelationshipsContent"></div>
+        </section>
         <div id="workbenchStaleWarning" class="evidence-warning"></div>
         <div id="workbenchStatus" class="muted evidence-status"></div>
         <div id="workbenchFilters"></div>
@@ -401,6 +409,7 @@ function renderInvestigations() {
   bindResponseActionActions();
   bindInvestigationWorkbench();
   bindInvestigationReplay(sourceAvailable);
+  bindCaseRelationships(sourceAvailable);
   renderEvidenceSummary();
   renderReasoningSummary();
   if (state.findings) renderFindingCounts(state.findings.counts);
@@ -416,6 +425,7 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
     '#exportHandoffButton',
     '#openTimelineWorkbenchButton',
     '#openInvestigationReplayButton',
+    '#openCaseRelationshipsButton',
     '#browseWorkbenchEntitiesButton',
     '#refreshWorkbenchButton',
     '#browseEvidenceButton',
