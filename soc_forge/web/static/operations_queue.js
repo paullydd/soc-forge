@@ -133,7 +133,12 @@ function renderOperationsRow(item, rank) {
   );
   button.addEventListener('click', () => {
     state.activeOperationsItemId = item.queue_item_id;
-    renderOperationsQueue();
+    const previous = button.parentElement.querySelector('.operations-row.active');
+    previous?.classList.remove('active');
+    previous?.setAttribute('aria-pressed', 'false');
+    button.classList.add('active');
+    button.setAttribute('aria-pressed', 'true');
+    renderOperationsDetail(item);
   });
   return button;
 }
@@ -156,24 +161,35 @@ function renderOperationsQueue() {
   if (!target) return;
   target.replaceChildren();
   const items = operationsItems();
-  if (!items.some((item) => item.queue_item_id === state.activeOperationsItemId)) {
-    state.activeOperationsItemId = items[0]?.queue_item_id || null;
-  }
   if (!items.length) {
+    state.activeOperationsItemId = null;
+    state.operationsPage = 0;
     const empty = operationsNode('div', undefined, 'empty-state');
     empty.append(operationsNode('strong', 'No analyst attention items.'), operationsNode('p', 'This does not mean there are no alerts or investigations; no current Findings or open Response Actions meet Operations Queue rules.'));
     target.append(empty);
     renderOperationsDetail(null);
     return;
   }
-  items.forEach((item, index) => target.append(renderOperationsRow(item, index + 1)));
-  renderOperationsDetail(items.find((item) => item.queue_item_id === state.activeOperationsItemId));
+  renderWorkbenchPages(target, items.length, (rows, start, end) => {
+    const pageItems = items.slice(start, end);
+    const selected = pageItems.find((item) => item.queue_item_id === state.activeOperationsItemId)
+      || pageItems[0];
+    state.activeOperationsItemId = selected.queue_item_id;
+    pageItems.forEach((item, index) => rows.append(renderOperationsRow(item, start + index + 1)));
+    renderOperationsDetail(selected);
+  }, {
+    initialPage: state.operationsPage,
+    onPageChange: (page) => { state.operationsPage = page; },
+  });
 }
 
 function bindOperationsQueue() {
   document.querySelectorAll('[data-operations-filter]').forEach((button) => {
     button.addEventListener('click', () => {
-      state.operationsFilter = button.dataset.operationsFilter;
+      if (state.operationsFilter !== button.dataset.operationsFilter) {
+        state.operationsPage = 0;
+        state.operationsFilter = button.dataset.operationsFilter;
+      }
       renderOperationsQueue();
     });
   });

@@ -11,6 +11,7 @@ const state = {
   responseActions: null,
   operationsQueue: null,
   operationsFilter: "all",
+  operationsPage: 0,
   activeOperationsItemId: null,
   detectionTab: "overview",
   detectionSeverity: "all",
