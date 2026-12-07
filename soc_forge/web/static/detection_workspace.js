@@ -354,6 +354,16 @@ function renderAlertDetail(alert) {
   detail.append(identity);
   detail.appendChild(detectionNode('p', 'Machine-generated detection alert', 'detection-attribution'));
 
+  const details = alert.details && typeof alert.details === 'object' ? alert.details : {};
+  detail.append(
+    detectionNode('h4', 'Detection reason'),
+    detectionNode('p', details.message || alert.message || alert.title || 'No additional detection reason was projected.'),
+  );
+
+  if (detectionRules().some((rule) => rule.rule_id === alert.rule_id)) {
+    detail.appendChild(detectionButton('Open Rule Explainability', (event) => openDetectionRule(alert.rule_id, event.currentTarget), 'primary-button'));
+  }
+
   const facts = detectionNode('dl', null, 'detection-detail-grid');
   [
     ['Timestamp', alert.timestamp || 'Unknown'],
@@ -363,12 +373,6 @@ function renderAlertDetail(alert) {
     facts.append(detectionNode('dt', label), detectionNode('dd', value, label === 'Timestamp' || label === 'Correlation ID' ? 'technical-id' : ''));
   });
   detail.appendChild(facts);
-
-  const details = alert.details && typeof alert.details === 'object' ? alert.details : {};
-  detail.append(
-    detectionNode('h4', 'Detection reason'),
-    detectionNode('p', details.message || alert.message || alert.title || 'No additional detection reason was projected.'),
-  );
 
   const context = alertContextRows(alert);
   detail.appendChild(detectionNode('h4', 'Affected entities and context'));
@@ -381,11 +385,14 @@ function renderAlertDetail(alert) {
     detail.appendChild(contextList);
   } else detail.appendChild(detectionNode('p', 'No normalized entity context was projected for this alert.', 'muted'));
 
-  detail.append(
-    detectionNode('h4', 'Observed ATT&CK mapping'),
+  const mapping = detectionNode('details', null, 'technical-disclosure');
+  mapping.append(
+    detectionNode('summary', 'Observed ATT&CK mapping'),
     detectionNode('p', 'Mappings are observed on this alert and do not prove attacker intent.', 'muted'),
     renderAttackMappingList(detectionAttackMappings(alert.mitre), 'No ATT&CK mapping is present on this alert.'),
   );
+
+  detail.append(mapping);
 
   const evidence = detectionArray(details.evidence);
   if (evidence.length) {
@@ -422,9 +429,6 @@ function renderAlertDetail(alert) {
     disclosure.appendChild(metadata);
   } else disclosure.appendChild(detectionNode('p', 'No supporting metadata was projected.', 'muted'));
   detail.appendChild(disclosure);
-  if (detectionRules().some((rule) => rule.rule_id === alert.rule_id)) {
-    detail.appendChild(detectionButton('Open Rule Explainability', (event) => openDetectionRule(alert.rule_id, event.currentTarget), 'primary-button'));
-  }
   return detail;
 }
 
@@ -499,11 +503,23 @@ function renderDetectionBrowser(mount, items, {
     return;
   }
 
+  const back = detectionButton('Back to selected item', () => {
+    list.querySelector('.detection-record.active')?.focus();
+  }, 'detection-back-to-list');
+  const updateDetail = (item) => {
+    const record = renderDetail(item);
+    const heading = record.querySelector('h3');
+    if (heading) heading.tabIndex = -1;
+    record.append(back);
+    detail.replaceChildren(record);
+    return heading;
+  };
+
   renderWorkbenchPages(list, items.length, (pageRows, start, end) => {
     const page = items.slice(start, end);
     const selected = page.find((item) => item.key === state[selectionKey]) || page[0];
     state[selectionKey] = selected.key;
-    detail.replaceChildren(renderDetail(selected));
+    updateDetail(selected);
     for (const item of page) {
       const row = renderRow(item, () => {
         const previous = pageRows.querySelector('.detection-record.active');
@@ -512,7 +528,8 @@ function renderDetectionBrowser(mount, items, {
         row.classList.add('active');
         row.setAttribute('aria-pressed', 'true');
         state[selectionKey] = item.key;
-        detail.replaceChildren(renderDetail(item));
+        const heading = updateDetail(item);
+        if (window.matchMedia('(max-width: 820px)').matches) heading?.focus();
       });
       row.classList.toggle('active', item.key === selected.key);
       row.setAttribute('aria-pressed', String(item.key === selected.key));
