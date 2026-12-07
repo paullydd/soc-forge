@@ -516,36 +516,26 @@ function renderCaseDetail(caseItem) {
     return;
   }
   const quality = caseItem.case_quality || {};
-  const findings = renderInsightList(quality.key_findings, 'No key findings generated.');
-  const guidance = renderInsightList(quality.containment_guidance || caseItem.containment_guidance, 'No containment guidance generated.');
-  const evidence = asArray(quality.key_evidence).map((item) => `
+  const findings = asArray(quality.key_findings);
+  const guidance = asArray(quality.containment_guidance || caseItem.containment_guidance);
+  const evidence = asArray(quality.key_evidence);
+  const timeline = asArray(caseItem.timeline);
+  const evidenceMarkup = evidence.map((item) => `
     <div class="evidence-row">
       <div class="evidence-head">
         <span class="pill mono">${escapeHtml(item.rule_id)}</span>
-        <span class="pill ${severityClass(item.severity)}">${escapeHtml(item.severity)}</span>
+        <span class="pill ${escapeHtml(severityClass(item.severity))}">${escapeHtml(item.severity)}</span>
         <span class="mono muted">${escapeHtml(item.timestamp)}</span>
       </div>
       <strong>${escapeHtml(item.title)}</strong>
       <p>${escapeHtml(item.why_it_matters)}</p>
-    </div>`).join('');
-  const timeline = asArray(caseItem.timeline).map((item, index) => `
-    <div class="timeline-item">
-      <div class="timeline-index mono">${index + 1}</div>
-      <div>
-        <div class="timeline-head">
-          <span class="mono muted">${escapeHtml(item.timestamp)}</span>
-          <span class="pill ${severityClass(item.severity)}">${escapeHtml(item.severity)}</span>
-          <span class="pill mono">${escapeHtml(item.rule_id)}</span>
-        </div>
-        <strong>${escapeHtml(item.title)}</strong>
-      </div>
     </div>`).join('');
   $('#caseDetail').innerHTML = `
     <div class="case-brief">
       <div class="case-detail-hero">
         <div>
           <h2>${escapeHtml(caseItem.title)}</h2>
-          <div class="pill-row" style="margin-top:10px;"><span class="pill mono">${escapeHtml(caseItem.case_id)}</span><span class="pill ${severityClass(caseItem.severity)}">${escapeHtml(caseItem.severity)}</span><span class="pill">${escapeHtml(caseItem.status || 'New')}</span></div>
+          <div class="pill-row" style="margin-top:10px;"><span class="pill mono">${escapeHtml(caseItem.case_id)}</span><span class="pill ${escapeHtml(severityClass(caseItem.severity))}">${escapeHtml(caseItem.severity)}</span><span class="pill">${escapeHtml(caseItem.status || 'New')}</span></div>
         </div>
         ${renderEntityChips(caseItem)}
       </div>
@@ -554,17 +544,51 @@ function renderCaseDetail(caseItem) {
       </div>
       ${renderCaseStats(caseItem, quality)}
       <section class="brief-section"><h3>Executive Summary</h3><p class="summary-copy">${escapeHtml(quality.executive_summary || caseItem.summary || 'No executive summary available.')}</p></section>
-      <section class="brief-grid">
-        <div class="brief-section"><h3>Key Findings</h3>${findings}</div>
-        <div class="brief-section"><h3>Containment Guidance</h3>${guidance}</div>
-      </section>
-      <section class="brief-section"><h3>Key Evidence</h3><div class="evidence-list">${evidence || '<div class="muted">No key evidence available.</div>'}</div></section>
-      <section class="brief-section"><h3>Timeline</h3><div class="timeline-list">${timeline || '<div class="muted">No timeline available.</div>'}</div></section>
+      <details class="brief-section summary-disclosure">
+        <summary>Key Findings (${findings.length})</summary>
+        ${renderInsightList(findings, 'No key findings generated.')}
+      </details>
+      <details class="brief-section summary-disclosure">
+        <summary>Containment Guidance (${guidance.length})</summary>
+        ${renderInsightList(guidance, 'No containment guidance generated.')}
+      </details>
+      <details class="brief-section summary-disclosure">
+        <summary>Key Evidence (${evidence.length})</summary>
+        <div class="evidence-list">${evidenceMarkup || '<div class="muted">No key evidence available.</div>'}</div>
+      </details>
+      <details class="brief-section summary-disclosure">
+        <summary>Timeline (${timeline.length})</summary>
+        <div id="caseDetailTimeline" class="timeline-list"></div>
+      </details>
     </div>`;
+  const timelineTarget = $('#caseDetailTimeline');
+  if (timeline.length) {
+    renderWorkbenchPages(timelineTarget, timeline.length, (rows, start, end) => {
+      rows.innerHTML = timeline.slice(start, end)
+        .map((item, index) => renderCaseTimelineRow(item, start + index)).join('');
+    });
+  } else {
+    timelineTarget.append(queryNode('p', 'muted', 'No timeline available.'));
+  }
   const createButton = $('#createInvestigationButton');
   if (createButton) createButton.addEventListener('click', () => {
     createInvestigationFromCase(caseItem).catch((error) => alert(error.message));
   });
+}
+
+function renderCaseTimelineRow(item, index) {
+  return `
+    <div class="timeline-item">
+      <div class="timeline-index mono">${index + 1}</div>
+      <div>
+        <div class="timeline-head">
+          <span class="mono muted">${escapeHtml(item.timestamp)}</span>
+          <span class="pill ${escapeHtml(severityClass(item.severity))}">${escapeHtml(item.severity)}</span>
+          <span class="pill mono">${escapeHtml(item.rule_id)}</span>
+        </div>
+        <strong>${escapeHtml(item.title)}</strong>
+      </div>
+    </div>`;
 }
 
 function nodeTypeLabel(type) {
