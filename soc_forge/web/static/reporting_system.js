@@ -319,9 +319,16 @@ function renderSystemStatus() {
   target.replaceChildren();
   const groups = infoNode('div', undefined, 'system-status-groups');
   [['Required components', false], ['Optional components', true]].forEach(([title, optional]) => {
-    const section = infoNode('section', undefined, 'panel information-section');
-    section.append(infoNode('h3', title));
-    status.components.filter((row) => Boolean(!row.required) === optional).forEach((row) => {
+    const components = status.components.filter((row) => !row.required === optional);
+    const section = infoNode(optional ? 'details' : 'section', undefined,
+      optional ? 'panel summary-disclosure' : 'panel information-section');
+    if (optional) {
+      section.open = components.some((row) => row.state !== 'ready');
+      section.append(infoNode('summary', `${title} (${components.length})`));
+    } else {
+      section.append(infoNode('h3', title));
+    }
+    components.forEach((row) => {
       const item = infoNode('div', undefined, 'system-status-row');
       item.append(infoNode('span', row.state.toUpperCase(), 'system-state-text state-' + row.state), infoNode('strong', row.title), infoNode('span', row.detail, 'muted'));
       section.append(item);

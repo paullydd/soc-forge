@@ -548,7 +548,13 @@ function renderAnalysisTimelineResults(timeline, results, exportButton, activeFi
   ));
   appendAnalysisPages(list, displayRows, (row) => {
     const item = analysisNode('div', undefined, 'analysis-timeline-row');
-    item.append(analysisNode('time', row.timestamp, 'mono'), analysisPill(row.attribution, 'attribution-' + row.attribution), analysisNode('span', analysisLabel(row.category)), analysisNode('strong', row.title), analysisNode('span', row.source_id, 'mono muted'));
+    item.append(
+      analysisNode('time', row.timestamp, 'mono'),
+      analysisPill(row.attribution, 'attribution-' + row.attribution),
+      analysisNode('span', analysisLabel(row.category)),
+      analysisNode('strong', row.title, 'analysis-timeline-title'),
+      analysisNode('span', row.source_id, 'mono muted'),
+    );
     if (row.investigation_id) item.append(investigationButton(row.investigation_id));
     return item;
   });
