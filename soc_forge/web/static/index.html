@@ -152,18 +152,17 @@
       </section>
 
       <section id="investigationsView" class="view">
-        <div class="split-layout">
-          <section class="panel list-panel">
-            <div class="panel-head">
-              <h2>Investigation Workspaces</h2>
-              <button id="refreshInvestigationsButton" type="button">Refresh</button>
-            </div>
-            <div id="investigationList" class="case-list"></div>
-          </section>
-          <section class="panel detail-panel">
-            <div id="investigationDetail" class="empty-state">Open a durable investigation workspace.</div>
-          </section>
-        </div>
+        <section id="investigationListPanel" class="panel list-panel">
+          <div class="panel-head">
+            <h2>Investigation Workspaces</h2>
+            <button id="refreshInvestigationsButton" type="button">Refresh</button>
+          </div>
+          <div id="investigationList" class="case-list"></div>
+        </section>
+        <section id="investigationDetailPanel" class="panel detail-panel" hidden>
+          <button id="backToInvestigationsButton" type="button">Back to investigations</button>
+          <div id="investigationDetail"></div>
+        </section>
       </section>
 
       <section id="operationsView" class="view operations-workspace">

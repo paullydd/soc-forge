@@ -74,7 +74,7 @@ h3 { font-size: 15px; }
 .split-layout { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 14px; align-items: start; }
 .list-panel, .detail-panel { min-height: 620px; }
 .case-list, .case-list > .workbench-page-rows { display: grid; gap: 8px; }
-#backToCasesButton { margin-bottom: 12px; }
+#backToCasesButton, #backToInvestigationsButton { margin-bottom: 12px; }
 .case-row { width: 100%; text-align: left; padding: 12px; color: var(--text); }
 .case-row.active { border-color: var(--accent); background: #182521; }
 .case-title { font-weight: 850; margin-bottom: 8px; }

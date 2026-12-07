@@ -32,6 +32,8 @@ const state = {
   reasoningSummary: null,
   reasoningDraft: null,
   activeCaseId: null,
+  investigationDetailOpen: false,
+  investigationPage: 0,
   caseDetailOpen: false,
   casePage: 0,
   view: "overview",
@@ -799,6 +801,7 @@ if ($('#confirmIngestButton')) $('#confirmIngestButton').addEventListener('click
   button.textContent = 'Replace Workspace & Analyze';
   alert(error.message);
 }));
+$('#backToInvestigationsButton').addEventListener('click', returnToInvestigationList);
 if ($('#refreshInvestigationsButton')) $('#refreshInvestigationsButton').addEventListener('click', () => {
   loadInvestigationSummaries().then(renderInvestigations).catch((error) => alert(error.message));
 });

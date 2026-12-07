@@ -57,6 +57,7 @@ async function openInvestigation(investigationId) {
     );
   }
   state.activeInvestigation = payload;
+  state.investigationDetailOpen = true;
   if (previousId !== investigationId) state.investigationTab = 'summary';
   state.evidenceCandidates = [];
   state.evidenceDraft = null;
@@ -89,6 +90,7 @@ async function createInvestigationFromCase(caseItem) {
     },
   );
   state.activeInvestigation = created;
+  state.investigationDetailOpen = true;
   state.evidenceCandidates = [];
   state.evidenceDraft = null;
   await loadEvidenceSelections();
@@ -157,15 +159,38 @@ function bindInvestigationTabs() {
   });
   setInvestigationTab(state.investigationTab);
 }
-function renderInvestigations() {
+function showInvestigationPane(detailOpen) {
+  state.investigationDetailOpen = detailOpen;
+  $('#investigationListPanel').hidden = detailOpen;
+  $('#investigationDetailPanel').hidden = !detailOpen;
+}
+
+function returnToInvestigationList() {
+  showInvestigationPane(false);
+  let row = $('#investigationList .case-row.active');
+  if (!row) {
+    const activeId = state.activeInvestigation?.investigation?.investigation_id;
+    const index = state.investigations.findIndex((item) => item.investigation_id === activeId);
+    if (index >= 0) {
+      state.investigationPage = Math.floor(index / workbenchPageSize);
+      renderInvestigationList(activeId);
+      row = $('#investigationList .case-row.active');
+    }
+  }
+  (row || $('#refreshInvestigationsButton')).focus();
+}
+
+function renderInvestigationList(activeId) {
   const list = $('#investigationList');
-  const detail = $('#investigationDetail');
-  if (!list || !detail) return;
-  const activeId =
-    state.activeInvestigation?.investigation?.investigation_id;
-  list.innerHTML = state.investigations.length
-    ? state.investigations.map((summary) => `
-      <button class="case-row ${summary.investigation_id === activeId ? 'active' : ''}" data-investigation-id="${escapeHtml(summary.investigation_id)}">
+  const summaries = state.investigations;
+  if (!summaries.length) {
+    state.investigationPage = 0;
+    list.replaceChildren(queryNode('p', 'empty-state', 'No durable investigations yet. Open a case to create one.'));
+    return;
+  }
+  renderWorkbenchPages(list, summaries.length, (rows, start, end) => {
+    rows.innerHTML = summaries.slice(start, end).map((summary) => `
+      <button type="button" class="case-row ${summary.investigation_id === activeId ? 'active' : ''}" data-investigation-id="${escapeHtml(summary.investigation_id)}">
         <div class="case-title">${escapeHtml(summary.title)}</div>
         <div class="case-meta">
           <span class="pill">${escapeHtml(summary.status)}</span>
@@ -173,14 +198,29 @@ function renderInvestigations() {
           <span class="pill mono">Revision ${escapeHtml(summary.revision)}</span>
         </div>
         <div class="mono muted compact-time" title="${escapeHtml(summary.updated_at)}">${escapeHtml(formatUtcTimestamp(summary.updated_at, 'Unknown'))}</div>
-      </button>`).join('')
-    : '<div class="empty-state">No durable investigations yet. Open a case to create one.</div>';
-  document.querySelectorAll('[data-investigation-id]').forEach((button) => {
-    button.addEventListener('click', () => {
-      openInvestigation(button.dataset.investigationId)
-        .catch((error) => alert(error.message));
+      </button>`).join('');
+    Array.from(rows.children).forEach((button) => {
+      button.addEventListener('click', async () => {
+        try {
+          await openInvestigation(button.dataset.investigationId);
+          if (state.investigationDetailOpen) $('#backToInvestigationsButton').focus();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
     });
+  }, {
+    initialPage: state.investigationPage,
+    onPageChange: (page) => { state.investigationPage = page; },
   });
+}
+
+function renderInvestigations() {
+  const detail = $('#investigationDetail');
+  if (!detail) return;
+  const activeId = state.activeInvestigation?.investigation?.investigation_id;
+  renderInvestigationList(activeId);
+  showInvestigationPane(Boolean(activeId && state.investigationDetailOpen));
 
   if (!state.activeInvestigation) {
     detail.innerHTML =
