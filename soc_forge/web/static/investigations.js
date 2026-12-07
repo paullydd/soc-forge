@@ -191,7 +191,7 @@ function setInvestigationTab(tab) {
   document.querySelectorAll('[data-investigation-tab-panel]').forEach((panel) => {
     const tab = panel.dataset.investigationTabPanel;
     const ids = panelsByTab.get(tab) || [];
-    panel.id = 'investigation-panel-' + tab + '-' + (ids.length + 1);
+    if (!panel.id) panel.id = 'investigation-panel-' + tab + '-' + (ids.length + 1);
     panel.setAttribute('role', 'tabpanel');
     panel.setAttribute('aria-labelledby', 'investigation-tab-' + tab);
     panel.hidden = tab !== selected;

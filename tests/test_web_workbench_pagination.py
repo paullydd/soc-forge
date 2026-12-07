@@ -99,17 +99,26 @@ const tabs = ['summary', 'findings'].map((value) => ({
   dataset: { investigationTab: value },
   classList: { toggle() {} },
 }));
-const panels = ['summary', 'summary', 'findings'].map((value) =>
-  Object.assign(new Element('section'), { dataset: { investigationTabPanel: value } }));
+const panels = [
+  { tab: 'summary' },
+  { tab: 'summary', id: 'investigationEditForm' },
+  { tab: 'summary', id: 'investigationNotes' },
+  { tab: 'findings' },
+].map(({ tab, id }) =>
+  Object.assign(new Element('section'), { id, dataset: { investigationTabPanel: tab } }));
 document.querySelectorAll = (selector) =>
   selector === '[data-investigation-tab-panel]' ? panels : tabs;
 
 setInvestigationTab('summary');
 
-assert.deepEqual(panels.map((panel) => panel.hidden), [false, false, true]);
+assert.deepEqual(panels.map((panel) => panel.hidden), [false, false, false, true]);
 assert.equal(new Set(panels.map((panel) => panel.id)).size, panels.length);
-assert.deepEqual(tabs[0]['aria-controls'].split(' '), panels.slice(0, 2).map((panel) => panel.id));
-assert.equal(tabs[1]['aria-controls'], panels[2].id);
+assert.deepEqual(tabs[0]['aria-controls'].split(' '), panels.slice(0, 3).map((panel) => panel.id));
+assert.equal(tabs[1]['aria-controls'], panels[3].id);
+setInvestigationTab('findings');
+setInvestigationTab('summary');
+assert.equal(panels[1].id, 'investigationEditForm');
+assert.equal(panels[2].id, 'investigationNotes');
 """, source="investigations.js")
 
 
