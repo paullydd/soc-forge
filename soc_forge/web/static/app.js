@@ -547,6 +547,7 @@ function renderCaseDetail(caseItem) {
       <div class="workspace-actions">
         <button id="createInvestigationButton" class="primary-button" type="button">Create Investigation</button>
       </div>
+      <div id="caseInvestigationForm"></div>
       ${renderCaseStats(caseItem, quality)}
       <section class="brief-section"><h3>Executive Summary</h3><p class="summary-copy">${escapeHtml(quality.executive_summary || caseItem.summary || 'No executive summary available.')}</p></section>
       <details class="brief-section summary-disclosure">
@@ -577,7 +578,7 @@ function renderCaseDetail(caseItem) {
   }
   const createButton = $('#createInvestigationButton');
   if (createButton) createButton.addEventListener('click', () => {
-    createInvestigationFromCase(caseItem, createButton).catch((error) => alert(error.message));
+    createInvestigationFromCase(caseItem, createButton);
   });
 }
 

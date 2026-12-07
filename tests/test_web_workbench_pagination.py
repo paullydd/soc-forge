@@ -544,3 +544,59 @@ def test_inline_reasoning_decision_keeps_reference_choices_optional():
   process.exitCode = 1;
 });
 """, source="investigations.js")
+
+
+def test_inline_case_creation_keeps_optional_fields_and_loads_the_created_workspace():
+    run_browser_script("""
+(async () => {
+  const state = global.state = { view: 'cases', caseDetailOpen: true, activeCaseId: 'CASE-001' };
+  const trigger = Object.assign(new Element('button'), { isConnected: true });
+  const form = new Element('div');
+  const back = new Element('button');
+  global.$ = (selector) => ({ '#caseInvestigationForm': form, '#backToInvestigationSourceButton': back })[selector];
+  global.setView = (view) => { state.view = view; };
+  document.querySelectorAll = () => [];
+  let confirmed = false;
+  global.window = { confirm: () => confirmed };
+  let submit;
+  showAnalystForm = (_, button, title, fields, submitValues) => {
+    assert.equal(button, trigger);
+    assert.equal(title, 'Create investigation');
+    assert.deepEqual(fields.map((field) => [field.name, Boolean(field.optional)]), [
+      ['investigation_id', false], ['title', true], ['owner', true],
+    ]);
+    submit = submitValues;
+  };
+  const created = { investigation: { investigation_id: 'INV-001' }, revision: 1 };
+  const calls = [];
+  investigationRequest = async (method, path, body) => {
+    calls.push({ method, path, body });
+    return created;
+  };
+  loadInvestigationSummaries = async () => {};
+  openInvestigation = async (id, payload) => {
+    assert.equal(id, 'INV-001');
+    assert.equal(payload, created);
+    state.activeInvestigation = payload;
+    return true;
+  };
+
+  createInvestigationFromCase({ case_id: 'CASE-001' }, trigger);
+  const values = { investigation_id: ' INV-001 ', title: '', owner: '' };
+  assert.equal(await submit(values), false);
+  assert.deepEqual(calls, []);
+  confirmed = true;
+  assert.equal(await submit(values), true);
+  assert.deepEqual(calls, [{
+    method: 'POST', path: '/api/investigations',
+    body: { investigation_id: 'INV-001', case_ids: ['CASE-001'], title: '', owner: '' },
+  }]);
+  assert.equal(state.view, 'investigations');
+  assert.equal(state.investigationTab, 'summary');
+  assert.equal(back.textContent, 'Back to case details');
+  assert.equal(document.activeElement, back);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source="investigations.js")

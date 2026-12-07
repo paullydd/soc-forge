@@ -54,14 +54,14 @@ async function loadInvestigationSummaries() {
 
 let investigationOpenRequest;
 
-async function openInvestigation(investigationId) {
+async function openInvestigation(investigationId, initialPayload = null) {
   const request = {};
   investigationOpenRequest = request;
   const base = `/api/investigations/${encodeURIComponent(investigationId)}`;
   let payload, selections, reasoning, findings, actions;
   try {
     [payload, selections, reasoning, findings, actions] = await Promise.all([
-      investigationRequest('GET', base),
+      initialPayload ?? investigationRequest('GET', base),
       evidenceGet(`${base}/evidence/selections`),
       reasoningGet(`${base}/reasoning`),
       investigationRequest('GET', `${base}/findings`),
@@ -126,41 +126,38 @@ async function openInvestigationFromView(investigationId, trigger, tab = 'summar
   $('#backToInvestigationSourceButton').focus();
 }
 
-async function createInvestigationFromCase(caseItem, trigger) {
+function createInvestigationFromCase(caseItem, trigger) {
+  showAnalystForm($('#caseInvestigationForm'), trigger, 'Create investigation', [
+    { name: 'investigation_id', label: 'Investigation ID' },
+    { name: 'title', label: 'Title override (optional)', optional: true },
+    { name: 'owner', label: 'Owner (optional)', optional: true },
+  ], (values) => saveInvestigationFromCase(caseItem, trigger, values), '#createInvestigationButton',
+  () => state.view === 'cases' && state.caseDetailOpen && state.activeCaseId === caseItem.case_id);
+}
+
+async function saveInvestigationFromCase(caseItem, trigger, values) {
   const origin = { view: state.view, trigger };
-  const investigationId = window.prompt('Investigation ID');
-  if (investigationId === null) return;
-  const title = window.prompt(
-    'Title override (leave blank to use the case title)',
-    '',
-  );
-  if (title === null) return;
-  const owner = window.prompt('Owner (leave blank for unassigned)', '');
-  if (owner === null) return;
-  if (!window.confirm(`Create investigation ${investigationId}?`)) return;
-  const created = await investigationRequest(
-    'POST',
-    '/api/investigations',
-    {
-      investigation_id: investigationId,
-      case_ids: [caseItem.case_id],
-      title,
-      owner,
-    },
-  );
-  state.activeInvestigation = created;
-  state.investigationDetailOpen = true;
-  state.evidenceCandidates = [];
-  state.evidenceDraft = null;
-  await loadEvidenceSelections();
-  await loadReasoning();
+  const stillOnCase = () => state.view === origin.view && state.caseDetailOpen
+    && state.activeCaseId === caseItem.case_id && trigger.isConnected;
+  if (!stillOnCase()) return false;
+  const investigationId = values.investigation_id.trim();
+  if (!window.confirm(`Create investigation ${investigationId}?`)) return false;
+
+  const created = await investigationRequest('POST', '/api/investigations', {
+    investigation_id: investigationId,
+    case_ids: [caseItem.case_id],
+    title: values.title,
+    owner: values.owner,
+  });
   await loadInvestigationSummaries();
-  renderInvestigations();
-  if (state.view !== origin.view || !trigger?.isConnected) return;
+  if (!stillOnCase()) return false;
+  if (!await openInvestigation(created.investigation.investigation_id, created) || !stillOnCase()) return false;
+  $('#caseInvestigationForm')?.replaceChildren();
   setInvestigationOrigin(origin);
   setView('investigations');
   setInvestigationTab('summary');
   $('#backToInvestigationSourceButton').focus();
+  return true;
 }
 
 async function updateActiveInvestigation(path, body, method = 'POST') {
@@ -602,7 +599,7 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
   });
 }
 
-function showAnalystForm(mount, trigger, title, fields, submitValues, focusSelector) {
+function showAnalystForm(mount, trigger, title, fields, submitValues, focusSelector, isRelevant = () => true) {
   if (!mount || mount.querySelector('[aria-busy="true"]')) return;
   const investigationId = state.activeInvestigation?.investigation?.investigation_id;
   const tab = state.investigationTab;
@@ -642,7 +639,7 @@ function showAnalystForm(mount, trigger, title, fields, submitValues, focusSelec
     else if (focusSelector) $(focusSelector)?.focus();
   });
   const isCurrent = () => state.activeInvestigation?.investigation?.investigation_id === investigationId
-    && state.investigationTab === tab;
+    && state.investigationTab === tab && isRelevant();
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (save.disabled || !isCurrent()) return;
