@@ -137,6 +137,7 @@ function attackPivot(value) {
     state.analysisTechniqueQuery = String(value).match(/T[0-9]{4}(?:\.[0-9]{3})?/i)?.[0] || value;
     setAnalysisTab('hunts');
     renderAnalysisHunts();
+    document.querySelector('#analysisHunts .analysis-projection h3')?.focus();
   });
   return button;
 }
@@ -147,6 +148,7 @@ async function searchAnalysisEntity(entityType, value) {
   const params = new URLSearchParams({ type: entityType, value });
   const target = document.querySelector('#analysisEntityResult');
   const status = document.querySelector('#analysisEntityRequestStatus');
+  const origin = document.activeElement;
   await loadWebPanel(entitySearchRequests, target, status, 'Searching for matching observations…', async () => {
     const response = await fetch('/api/security-analysis/entity?' + params, { cache: 'no-store' });
     const payload = await response.json();
@@ -155,6 +157,9 @@ async function searchAnalysisEntity(entityType, value) {
   }, (payload) => {
     state.analysisEntityResult = payload;
     renderAnalysisEntity();
+    if (state.view === 'analysis' && state.analysisTab === 'entities' && document.activeElement === origin) {
+      target?.querySelector('h3')?.focus();
+    }
   });
 }
 
@@ -224,12 +229,11 @@ function renderAnalysisEntity() {
   const result = state.analysisEntityResult;
   if (!target) return;
   target.replaceChildren();
-  if (!result) {
-    target.append(analysisEmpty('Explore an exact entity', 'Select host, user, IP address, or process and enter an exact value.'));
-    return;
-  }
+  if (!result) return;
   const context = analysisNode('div', undefined, 'analysis-context-strip');
-  context.append(analysisNode('strong', result.query), analysisNode('span', result.mode.toUpperCase() + ' · exact normalized match · ' + result.observation_count + ' observations'));
+  const heading = analysisNode('h3', result.query);
+  heading.tabIndex = -1;
+  context.append(heading, analysisNode('span', result.mode.toUpperCase() + ' · exact normalized match · ' + result.observation_count + ' observations'));
   const grid = analysisNode('div', undefined, 'analysis-browser');
   const list = analysisNode('div', undefined, 'analysis-list');
   if (!result.observations.length) list.append(analysisEmpty('No exact observations', result.mode === 'offline' ? 'Machine context is unavailable and durable state has no exact match.' : 'No structured observation exactly matches this entity.'));
@@ -239,16 +243,18 @@ function renderAnalysisEntity() {
     if (row.investigation_id) item.append(investigationButton(row.investigation_id));
     return item;
   });
-  const detail = analysisNode('aside', undefined, 'analysis-detail');
-  detail.append(analysisNode('h3', 'Related structured context'));
+  const detail = analysisNode('details', undefined, 'analysis-detail summary-disclosure');
+  const relatedCount = result.related_entities.length + result.attack_techniques.length;
+  detail.append(analysisNode('summary', `Related structured context (${relatedCount})`));
   const related = analysisNode('div', undefined, 'analysis-fact-list');
   appendAnalysisPages(related, result.related_entities, (row) =>
     analysisNode('div', analysisLabel(row.entity_type) + ': ' + row.entity_value + ' · ' + row.observation_count));
-  detail.append(analysisNode('h4', 'Related entities'), related);
+  if (result.related_entities.length) detail.append(analysisNode('h4', 'Related entities'), related);
   const techniques = analysisNode('div', undefined, 'analysis-pivots');
   appendAnalysisPages(techniques, result.attack_techniques, (row) => attackPivot(row.value));
-  detail.append(analysisNode('h4', 'Explicit ATT&CK mappings'), techniques);
-  grid.append(list, detail);
+  if (result.attack_techniques.length) detail.append(analysisNode('h4', 'Explicit ATT&CK mappings'), techniques);
+  grid.append(list);
+  if (relatedCount) grid.append(detail);
   target.append(context, grid);
 }
 
@@ -591,8 +597,6 @@ function renderAnalysisHunts() {
   target.replaceChildren();
   const context = analysisNode('div', undefined, 'analysis-context-strip');
   context.append(analysisNode('strong', summary.mode === 'full' ? 'Existing pipeline Hunts' : 'Existing Hunts unavailable'), analysisNode('span', summary.mode === 'full' ? summary.hunt_count + ' current Hunt findings; exploration results remain ephemeral.' : 'OFFLINE preserves analyst projections but current pipeline Hunts require machine context.'));
-  const modes = analysisNode('div', undefined, 'analysis-hunt-modes');
-  ['Existing Hunts', 'Hunt by Entity', 'Hunt by ATT&CK Technique', 'Hunt by Investigation'].forEach((label) => modes.append(analysisNode('span', label, 'pill')));
   const list = analysisNode('div', undefined, 'analysis-list');
   if (summary.mode === 'offline') list.append(analysisEmpty('Machine context unavailable', 'Existing pipeline Hunt findings are unavailable, not zero. Entity, technique, and Investigation projections remain read-only and ephemeral.'));
   appendAnalysisPages(list, summary.hunts, (hunt) => {
@@ -603,13 +607,23 @@ function renderAnalysisHunts() {
   if (state.analysisTechniqueQuery) {
     const matches = state.securityAnalysis.attack.techniques.filter((row) => (row.technique_id || '').toLowerCase() === String(state.analysisTechniqueQuery).toLowerCase());
     const projection = analysisNode('section', undefined, 'analysis-projection');
-    projection.append(analysisNode('h3', 'Ephemeral technique projection · ' + state.analysisTechniqueQuery));
+    const heading = analysisNode('h3', 'Ephemeral technique projection · ' + state.analysisTechniqueQuery);
+    heading.tabIndex = -1;
+    projection.append(heading);
     if (!matches.length) projection.append(analysisEmpty('No explicit technique observations', 'This search was not saved and did not rerun detection.'));
     matches.forEach((row) => projection.append(analysisNode('p', row.technique_key + ' · ' + row.observation_count + ' observations')));
-    target.append(context, modes, projection, list);
+    const clear = analysisNode('button', 'Clear technique projection', 'link-button');
+    clear.type = 'button';
+    clear.addEventListener('click', () => {
+      state.analysisTechniqueQuery = '';
+      renderAnalysisHunts();
+      document.querySelector('#analysis-tab-hunts')?.focus();
+    });
+    projection.append(clear);
+    target.append(projection, context, list);
     return;
   }
-  target.append(context, modes, list);
+  target.append(context, list);
 }
 
 function renderSecurityAnalysis() {

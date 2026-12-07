@@ -512,7 +512,7 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 .analysis-overview-grid, .analysis-browser { display: grid; grid-template-columns: minmax(300px, .8fr) minmax(0, 1.2fr); gap: var(--space-4); align-items: start; }
 .analysis-summary-panel, .analysis-list, .analysis-detail { min-width: 0; }
 .analysis-summary-panel { display: grid; gap: var(--space-3); }
-.analysis-fact-list, .analysis-pivots, .analysis-hunt-modes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.analysis-fact-list, .analysis-pivots { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .analysis-fact-list span { padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface-secondary); color: var(--text-secondary); }
 .analysis-compact-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .analysis-query-bar, .analysis-filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); }
@@ -540,6 +540,8 @@ button.analysis-list-row:hover, button.analysis-list-row:focus-visible,
 button.analysis-list-row[aria-pressed="true"] { background: var(--surface-interactive); }
 .analysis-detail { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); }
 .analysis-back-to-relationship { display: none; }
+#analysisEntityResult:not(:empty) { margin-bottom: var(--space-4); }
+#analysisEntityResult .analysis-browser:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .analysis-detail h4 { margin: var(--space-2) 0 0; }
 .link-button { width: fit-content; padding: var(--space-1) var(--space-2); color: var(--accent); }
 .attribution-machine { color: #9dc8ff; }
