@@ -5,6 +5,15 @@ function analysisNode(tag, text, className) {
   return node;
 }
 
+function appendAnalysisPages(target, items, renderItem) {
+  if (!items.length) return;
+  const pages = analysisNode('div', undefined, 'analysis-paged-results');
+  target.append(pages);
+  renderWorkbenchPages(pages, items.length, (rows, start, end) => {
+    for (const item of items.slice(start, end)) rows.append(renderItem(item));
+  });
+}
+
 function analysisLabel(value) {
   return String(value || 'unknown').replaceAll('_', ' ');
 }
@@ -186,9 +195,9 @@ function renderAnalysisEntityDiscovery() {
   ['host', 'user', 'ip', 'process'].forEach((entityType) => {
     const entities = discovery.entities.filter((entity) => entity.entity_type === entityType);
     if (!entities.length) return;
-    const group = analysisNode('div', undefined, 'analysis-entity-group');
-    group.append(analysisNode('h4', labels[entityType]));
-    entities.forEach((entity) => {
+    const group = analysisNode('details', undefined, 'analysis-entity-group');
+    group.append(analysisNode('summary', `${labels[entityType]} (${entities.length})`));
+    appendAnalysisPages(group, entities, (entity) => {
       const button = analysisNode('button', undefined, 'analysis-entity-option');
       button.type = 'button';
       button.append(
@@ -197,7 +206,7 @@ function renderAnalysisEntityDiscovery() {
         analysisNode('span', 'Machine ' + entity.machine_observation_count + ' · Analyst ' + entity.analyst_observation_count, 'analysis-entity-attribution'),
       );
       button.addEventListener('click', () => selectDiscoveredEntity(entity));
-      group.append(button);
+      return button;
     });
     groups.append(group);
   });
@@ -219,11 +228,11 @@ function renderAnalysisEntity() {
   const grid = analysisNode('div', undefined, 'analysis-browser');
   const list = analysisNode('div', undefined, 'analysis-list');
   if (!result.observations.length) list.append(analysisEmpty('No exact observations', result.mode === 'offline' ? 'Machine context is unavailable and durable state has no exact match.' : 'No structured observation exactly matches this entity.'));
-  result.observations.forEach((row) => {
+  appendAnalysisPages(list, result.observations, (row) => {
     const item = analysisNode('article', undefined, 'analysis-list-row');
     item.append(analysisPill(row.origin, 'attribution-' + row.origin), analysisNode('strong', row.title), analysisNode('span', analysisLabel(row.source_type) + ' · ' + row.source_id, 'mono muted'));
     if (row.investigation_id) item.append(investigationButton(row.investigation_id));
-    list.append(item);
+    return item;
   });
   const detail = analysisNode('aside', undefined, 'analysis-detail');
   detail.append(analysisNode('h3', 'Related structured context'));
@@ -247,17 +256,17 @@ function renderAnalysisAttack() {
   const browser = analysisNode('div', undefined, 'analysis-browser');
   const tactics = analysisNode('section', undefined, 'analysis-list');
   tactics.append(analysisNode('h3', 'By tactic'));
-  summary.tactics.forEach((row) => {
+  appendAnalysisPages(tactics, summary.tactics, (row) => {
     const item = analysisNode('div', undefined, 'analysis-list-row');
     item.append(analysisNode('strong', row.tactic), analysisNode('span', row.observation_count + ' observations · machine ' + row.machine_observation_count + ' · analyst ' + row.analyst_observation_count, 'muted'));
-    tactics.append(item);
+    return item;
   });
   const techniques = analysisNode('section', undefined, 'analysis-list');
   techniques.append(analysisNode('h3', 'By technique'));
-  summary.techniques.forEach((row) => {
+  appendAnalysisPages(techniques, summary.techniques, (row) => {
     const item = analysisNode('div', undefined, 'analysis-list-row');
     item.append(attackPivot(row.technique_key), analysisNode('span', row.observation_count + ' observations · ' + row.investigation_count + ' investigations', 'muted'));
-    techniques.append(item);
+    return item;
   });
   if (!summary.observation_count) tactics.append(analysisEmpty('No recorded mappings', 'No explicit ATT&CK observations are available.'));
   browser.append(tactics, techniques);
@@ -294,14 +303,23 @@ function renderAnalysisRelationships() {
     list.append(analysisEmpty('No cross-Investigation overlap', 'No exact shared entities or explicit ATT&CK mappings span two Investigations.'));
     detail.append(analysisEmpty('Select a relationship', 'Supporting observations and attribution appear here.'));
   }
-  summary.relationships.forEach((row, index) => {
-    const button = analysisNode('button', undefined, 'analysis-list-row');
-    button.type = 'button';
-    button.append(analysisPill(row.relationship_type), analysisNode('strong', row.display_value), analysisNode('span', row.investigation_ids.length + ' investigations · ' + row.observation_count + ' observations', 'muted'));
-    button.addEventListener('click', () => renderRelationshipDetail(row, detail));
-    list.append(button);
-    if (index === 0) renderRelationshipDetail(row, detail);
-  });
+  if (summary.relationships.length) {
+    renderWorkbenchPages(list, summary.relationships.length, (rows, start, end) => {
+      renderRelationshipDetail(summary.relationships[start], detail);
+      for (const row of summary.relationships.slice(start, end)) {
+        const button = analysisNode('button', undefined, 'analysis-list-row');
+        button.type = 'button';
+        button.append(analysisPill(row.relationship_type), analysisNode('strong', row.display_value), analysisNode('span', row.investigation_ids.length + ' investigations · ' + row.observation_count + ' observations', 'muted'));
+        button.addEventListener('click', () => {
+          rows.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+          button.setAttribute('aria-pressed', 'true');
+          renderRelationshipDetail(row, detail);
+        });
+        button.setAttribute('aria-pressed', String(row === summary.relationships[start]));
+        rows.append(button);
+      }
+    });
+  }
   browser.append(list, detail);
   target.append(caution, browser);
 }
@@ -486,15 +504,16 @@ function renderAnalysisTimeline() {
     `Showing ${rows.length} of ${timeline.entries.length} timed entries. Time bounds use your browser's local time. Untimed activity remains below.`,
     'muted',
   ));
-  displayRows.forEach((row) => {
+  appendAnalysisPages(list, displayRows, (row) => {
     const item = analysisNode('div', undefined, 'analysis-timeline-row');
     item.append(analysisNode('time', row.timestamp, 'mono'), analysisPill(row.attribution, 'attribution-' + row.attribution), analysisNode('span', analysisLabel(row.category)), analysisNode('strong', row.title), analysisNode('span', row.source_id, 'mono muted'));
     if (row.investigation_id) item.append(investigationButton(row.investigation_id));
-    list.append(item);
+    return item;
   });
   const untimed = analysisNode('details', undefined, 'analysis-untimed');
   untimed.append(analysisNode('summary', 'Untimed activity · ' + untimedRows.length));
-  untimedRows.forEach((row) => untimed.append(analysisNode('div', row.title + ' · ' + row.source_id, 'analysis-compact-row')));
+  appendAnalysisPages(untimed, untimedRows, (row) =>
+    analysisNode('div', row.title + ' · ' + row.source_id, 'analysis-compact-row'));
   target.append(notice, filters, list, untimed);
 }
 
@@ -509,10 +528,10 @@ function renderAnalysisHunts() {
   ['Existing Hunts', 'Hunt by Entity', 'Hunt by ATT&CK Technique', 'Hunt by Investigation'].forEach((label) => modes.append(analysisNode('span', label, 'pill')));
   const list = analysisNode('div', undefined, 'analysis-list');
   if (summary.mode === 'offline') list.append(analysisEmpty('Machine context unavailable', 'Existing pipeline Hunt findings are unavailable, not zero. Entity, technique, and Investigation projections remain read-only and ephemeral.'));
-  summary.hunts.forEach((hunt) => {
+  appendAnalysisPages(list, summary.hunts, (hunt) => {
     const item = analysisNode('article', undefined, 'analysis-list-row');
     item.append(analysisNode('strong', hunt.title), analysisNode('span', hunt.hunt_id + ' · ' + analysisLabel(hunt.severity) + ' · ' + hunt.evidence_count + ' evidence', 'mono muted'), analysisNode('p', hunt.summary));
-    list.append(item);
+    return item;
   });
   if (state.analysisTechniqueQuery) {
     const matches = state.securityAnalysis.attack.techniques.filter((row) => (row.technique_id || '').toLowerCase() === String(state.analysisTechniqueQuery).toLowerCase());

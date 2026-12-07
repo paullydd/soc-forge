@@ -516,6 +516,10 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 .analysis-entity-group h4 { margin: 0; color: var(--text-secondary); }
 .analysis-entity-option { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-2); text-align: left; overflow-wrap: anywhere; }
 .analysis-entity-attribution { color: var(--text-tertiary); font-size: 11px; }
+.analysis-paged-results { min-width: 0; }
+.analysis-paged-results > .workspace-actions,
+.analysis-list > .workspace-actions { padding: var(--space-2); }
+.analysis-entity-group > summary { cursor: pointer; font-weight: 700; }
 .analysis-list { display: grid; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; background: var(--surface-primary); }
 .analysis-list > h3 { padding: var(--space-3); }
 .analysis-list-row { display: grid; gap: var(--space-2); min-width: 0; width: 100%; padding: var(--space-3); border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; background: transparent; color: var(--text-primary); text-align: left; overflow-wrap: anywhere; }
