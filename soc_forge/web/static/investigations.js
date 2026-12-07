@@ -1060,7 +1060,10 @@ function renderEvidenceCandidate(candidate, restore) {
   select.type = 'button';
   select.disabled = !candidate.selectable;
   select.addEventListener('click', () => {
-    selectEvidence(candidate).catch(showEvidenceError);
+    showEvidenceSelectionForm(select, {
+      id: candidate.evidence_id,
+      title: candidate.title || candidate.evidence_id,
+    });
   });
   actions.append(inspect, select);
   row.append(actions);
@@ -1176,67 +1179,122 @@ function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace',
   select.type = 'button';
   select.disabled = !candidate.selectable;
   select.addEventListener('click', () => {
-    selectEvidence(candidate).catch(showEvidenceError);
+    showEvidenceSelectionForm(select, {
+      id: candidate.evidence_id,
+      title: candidate.title || candidate.evidence_id,
+    });
   });
   panel.append(select);
   target.append(panel);
 }
 
-function promptEvidenceClassification(currentValue) {
-  const value = window.prompt(
-    'Classification: supporting, contradicting, or context',
-    currentValue || 'supporting',
-  );
-  if (value === null) return null;
-  const normalized = value.trim().toLowerCase();
-  if (!['supporting', 'contradicting', 'context'].includes(normalized)) {
-    throw new Error('Choose supporting, contradicting, or context.');
-  }
-  return normalized;
+function evidenceFormField(form, label, input) {
+  const field = evidenceElement('label', 'workbench-filter', label);
+  input.required = true;
+  field.append(input);
+  form.append(field);
 }
 
-async function selectEvidence(candidate) {
-  const classification = promptEvidenceClassification(
-    state.evidenceDraft?.classification,
-  );
-  if (classification === null) return;
-  const rationale = window.prompt(
-    'Analyst rationale',
-    state.evidenceDraft?.rationale || '',
-  );
-  if (rationale === null) return;
-  const author = window.prompt(
-    'Author label',
-    state.evidenceDraft?.author || '',
-  );
-  if (author === null) return;
-  state.evidenceDraft = { classification, rationale, author };
-  if (!window.confirm(
-    'Save this analyst classification and rationale? Classification is not machine certainty.',
-  )) return;
-  try {
-    const updated = await investigationRequest(
-      'POST',
-      `${activeEvidenceBase()}/selections`,
-      {
-        evidence_id: candidate.evidence_id,
-        classification,
-        rationale,
-        author,
-        expected_revision: state.activeInvestigation.revision,
-      },
-    );
-    state.activeInvestigation = updated;
-    state.evidenceDraft = null;
-    await loadEvidenceSelections();
-    await loadInvestigationSummaries();
-    renderInvestigations();
-    const status = $('#evidenceStatus');
-    if (status) status.textContent = 'Evidence selected.';
-  } catch (error) {
-    renderInvestigations();
-    showEvidenceError(error);
+function showEvidenceSelectionForm(trigger, { id, title, reference = null }) {
+  const workspace = trigger.closest('#evidenceWorkspace, #workbenchContent, #workbenchPivotContent');
+  if (!workspace) return;
+  const existing = $('.evidence-selection-form');
+  if (existing?.getAttribute('aria-busy') === 'true') return;
+  existing?.remove();
+  const investigationId = state.activeInvestigation.investigation.investigation_id;
+  const tab = state.investigationTab;
+  const draft = state.evidenceDraft?.id === id ? state.evidenceDraft : null;
+
+  const form = evidenceElement('form', 'workspace-record evidence-selection-form');
+  form.append(evidenceElement('h4', '', reference ? 'Update evidence selection' : 'Select evidence'));
+  form.append(evidenceElement('p', '', title));
+  const classification = evidenceElement('select');
+  for (const value of ['supporting', 'contradicting', 'context']) {
+    const option = evidenceElement('option', '', value[0].toUpperCase() + value.slice(1));
+    option.value = value;
+    classification.append(option);
   }
+  classification.value = draft?.classification || reference?.classification || 'supporting';
+  evidenceFormField(form, 'Classification', classification);
+
+  const rationale = evidenceElement('textarea');
+  rationale.rows = 4;
+  rationale.value = draft?.rationale ?? reference?.rationale ?? '';
+  evidenceFormField(form, 'Analyst rationale', rationale);
+  const author = evidenceElement('input');
+  author.type = 'text';
+  author.value = draft?.author ?? reference?.selected_by ?? '';
+  evidenceFormField(form, 'Author label', author);
+
+  const status = evidenceElement('p', 'muted');
+  status.setAttribute('role', 'status');
+  const actions = evidenceElement('div', 'workspace-actions');
+  const save = evidenceElement('button', 'primary-button', reference ? 'Save changes' : 'Save selection');
+  save.type = 'submit';
+  const cancel = evidenceElement('button', '', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => {
+    if (state.evidenceDraft?.id === id) state.evidenceDraft = null;
+    form.remove();
+    if (trigger.isConnected) trigger.focus();
+    else $('#viewSelectedEvidenceButton')?.focus();
+  });
+  actions.append(save, cancel);
+  form.append(actions, status);
+  trigger.closest('.workspace-record')?.append(form);
+  if (!form.isConnected) workspace.append(form);
+  classification.focus();
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    const fields = { classification: classification.value, rationale: rationale.value.trim(), author: author.value.trim() };
+    if (!fields.rationale || !fields.author) {
+      status.textContent = 'Enter a rationale and author label.';
+      (fields.rationale ? author : rationale).focus();
+      return;
+    }
+    if (!reference && !window.confirm(
+      'Save this analyst classification and rationale? Classification is not machine certainty.',
+    )) return;
+
+    if (state.activeInvestigation?.investigation?.investigation_id !== investigationId) return;
+    state.evidenceDraft = { id, ...fields };
+    save.disabled = cancel.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    status.textContent = 'Saving evidence selection…';
+    try {
+      const path = `${activeEvidenceBase()}/selections${reference ? '/' + encodeURIComponent(id) : ''}`;
+      const payload = {
+        ...fields,
+        expected_revision: state.activeInvestigation.revision,
+        ...(reference ? {} : { evidence_id: id }),
+      };
+      const updated = await investigationRequest(reference ? 'PUT' : 'POST', path, payload);
+      if (state.activeInvestigation?.investigation?.investigation_id !== investigationId) return;
+      const stillInContext = form.isConnected && state.investigationTab === tab;
+      state.activeInvestigation = updated;
+      state.evidenceDraft = null;
+      await loadEvidenceSelections();
+      await loadInvestigationSummaries();
+      if (state.activeInvestigation !== updated) return;
+      renderInvestigations();
+      if (reference && stillInContext && state.investigationTab === tab) await showSelectedEvidence();
+      if (state.activeInvestigation !== updated || !stillInContext || state.investigationTab !== tab) return;
+      const message = $(tab === 'timeline' ? '#workbenchStatus' : '#evidenceStatus');
+      if (message) message.textContent = reference ? 'Evidence selection updated.' : 'Evidence selected.';
+      $(tab === 'timeline' ? '#investigationTimelineTool' : '#viewSelectedEvidenceButton')?.focus();
+    } catch (error) {
+      if (state.activeInvestigation?.investigation?.investigation_id !== investigationId
+        || state.investigationTab !== tab) return;
+      if (!form.isConnected) document.getElementById(workspace.id)?.append(form);
+      status.textContent = error.message;
+      if (form.isConnected) rationale.focus();
+    } finally {
+      save.disabled = cancel.disabled = false;
+      form.setAttribute('aria-busy', 'false');
+    }
+  });
 }
 
 async function showSelectedEvidence() {
@@ -1295,7 +1353,9 @@ function renderSelectedEvidenceRow(reference, restore) {
       reference.reference_id, false, '#evidenceWorkspace',
       () => restore(trigger), 'Back to selected evidence',
     )],
-    ['Update', () => updateEvidenceSelection(reference)],
+    ['Update', async (trigger) => showEvidenceSelectionForm(trigger, {
+      id: reference.reference_id, title: reference.source_id, reference,
+    })],
     ['Remove', () => removeEvidenceSelection(reference)],
   ].forEach(([label, handler]) => {
     const button = evidenceElement('button', '', label);
@@ -1305,37 +1365,6 @@ function renderSelectedEvidenceRow(reference, restore) {
   });
   row.append(actions);
   return row;
-}
-
-async function updateEvidenceSelection(reference) {
-  const classification = promptEvidenceClassification(reference.classification);
-  if (classification === null) return;
-  const rationale = window.prompt('Analyst rationale', reference.rationale);
-  if (rationale === null) return;
-  const author = window.prompt('Author label', reference.selected_by);
-  if (author === null) return;
-  state.evidenceDraft = { classification, rationale, author };
-  try {
-    const updated = await investigationRequest(
-      'PUT',
-      `${activeEvidenceBase()}/selections/${encodeURIComponent(reference.reference_id)}`,
-      {
-        classification,
-        rationale,
-        author,
-        expected_revision: state.activeInvestigation.revision,
-      },
-    );
-    state.activeInvestigation = updated;
-    state.evidenceDraft = null;
-    await loadEvidenceSelections();
-    await loadInvestigationSummaries();
-    renderInvestigations();
-    await showSelectedEvidence();
-  } catch (error) {
-    renderInvestigations();
-    showEvidenceError(error);
-  }
 }
 
 async function removeEvidenceSelection(reference) {

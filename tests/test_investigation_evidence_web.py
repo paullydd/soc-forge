@@ -560,7 +560,11 @@ def test_evidence_ui_preserves_conflict_draft_and_separates_reference_origins():
         / "app.js"
     ).read_text(encoding="utf-8")
 
-    assert "state.evidenceDraft = { classification, rationale, author }" in source
+    assert "state.evidenceDraft = { id, ...fields }" in source
+    assert "evidenceFormField(form, 'Classification', classification)" in source
+    assert "evidenceFormField(form, 'Analyst rationale', rationale)" in source
+    assert "evidenceFormField(form, 'Author label', author)" in source
+    assert "promptEvidenceClassification" not in source
     assert "state.evidenceDraft = null" in source
     assert "refreshInvestigationAfterConflict" in source
     assert "payload.latest" not in source

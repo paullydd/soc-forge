@@ -122,6 +122,9 @@ ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); line-height: 1.55
 .workbench-filter input { width: 100%; }
 .workbench-page-label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .analysis-pivots .workbench-page-rows { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.evidence-selection-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.evidence-selection-form h4, .evidence-selection-form p { margin: 0; }
+.evidence-selection-form textarea { width: 100%; resize: vertical; }
 .workbench-content { margin-top: 14px; border-top: 1px solid var(--line); }
 #investigationReplayEvent, #caseRelationshipsContent { overflow-wrap: anywhere; }
 .workbench-row { display: grid; width: 100%; gap: 5px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; }
