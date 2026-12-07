@@ -901,6 +901,7 @@ async function inspectEvidence(
   includeSensitive,
   targetSelector = '#evidenceWorkspace',
   onBack = null,
+  backLabel = 'Back to candidates',
 ) {
   if (!/^evidence-[a-f0-9]+$/.test(evidenceId)) {
     throw new Error('Invalid evidence identifier');
@@ -914,15 +915,16 @@ async function inspectEvidence(
   evidenceWorkspaceRequests.set(target, request);
   const payload = await request;
   if (!target.isConnected || evidenceWorkspaceRequests.get(target) !== request) return;
-  renderEvidenceDetails(payload, targetSelector, onBack);
+  renderEvidenceDetails(payload, targetSelector, onBack, backLabel);
 }
 
-function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace', onBack = null) {
+function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace',
+  onBack = null, backLabel = 'Back to candidates') {
   const target = $(targetSelector);
   if (!target) return;
   target.replaceChildren();
   if (onBack) {
-    const back = evidenceElement('button', '', 'Back to candidates');
+    const back = evidenceElement('button', '', backLabel);
     back.type = 'button';
     back.addEventListener('click', onBack);
     target.append(back);
@@ -995,6 +997,7 @@ function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace', o
         !payload.sensitive_values_included,
         targetSelector,
         onBack,
+        backLabel,
       ).catch(
         ['#workbenchContent', '#workbenchPivotContent'].includes(targetSelector) ? showQueryError : showEvidenceError,
       );
@@ -1076,54 +1079,64 @@ async function showSelectedEvidence() {
   renderInvestigations();
   const target = $('#evidenceWorkspace');
   if (!target) return;
-  target.replaceChildren();
-  const scopeHeading = evidenceElement('h4', '', 'Investigation Scope References');
-  target.append(scopeHeading);
-  const scope = evidenceElement('div', 'workspace-records scope-evidence');
-  asArray(state.evidenceSelections.scope_references).forEach((reference) => {
-    const row = evidenceElement('div', 'workspace-record');
-    row.append(
-      evidenceElement('strong', '', `${reference.source_type}: ${reference.source_id}`),
-      evidenceElement('p', '', 'Defines investigation case scope; not analyst-reviewed evidence.'),
-    );
-    scope.append(row);
+  const scopeReferences = asArray(state.evidenceSelections.scope_references);
+  const references = asArray(state.evidenceSelections.analyst_selections);
+  const scope = evidenceElement('details', 'scope-evidence');
+  scope.append(evidenceElement('summary', '', `Investigation Scope References (${scopeReferences.length})`));
+  const scopeRows = evidenceElement('div', 'workspace-records');
+  scopeRows.append(evidenceElement('p', 'muted', 'These references define the investigation’s case scope.'));
+  scopeReferences.forEach((reference) => {
+    scopeRows.append(evidenceElement('div', 'workspace-record', `${reference.source_type}: ${reference.source_id}`));
   });
-  if (!scope.children.length) {
-    scope.append(evidenceElement('div', 'muted', 'No scope references.'));
-  }
-  target.append(scope, evidenceElement('h4', '', 'Analyst-Selected Evidence'));
+  if (!scopeReferences.length) scopeRows.append(evidenceElement('p', 'muted', 'No scope references.'));
+  scope.append(scopeRows);
+
+  const heading = evidenceElement('h4', '', `Analyst-Selected Evidence (${references.length})`);
   const selected = evidenceElement('div', 'workspace-records selected-evidence');
-  asArray(state.evidenceSelections.analyst_selections).forEach((reference) => {
-    const row = evidenceElement('article', 'workspace-record');
-    row.append(
-      evidenceElement('strong', '', `${reference.evidence_type}: ${reference.source_id}`),
-      evidenceElement('span', 'pill', reference.classification),
-      evidenceElement('p', '', reference.rationale),
-      evidenceElement('div', 'muted', `${reference.selected_by} | ${reference.selected_at}`),
-    );
-    if (asArray(reference.provenance_fields).some(
-      (name) => ['command_line', 'message', 'raw_message'].includes(name),
-    )) {
-      row.append(evidenceElement('div', 'evidence-warning', 'Contains sensitive fields'));
-    }
-    const actions = evidenceElement('div', 'record-actions');
-    [
-      ['Inspect', () => inspectEvidence(reference.reference_id, false)],
-      ['Update', () => updateEvidenceSelection(reference)],
-      ['Remove', () => removeEvidenceSelection(reference)],
-    ].forEach(([label, handler]) => {
-      const button = evidenceElement('button', '', label);
-      button.type = 'button';
-      button.addEventListener('click', () => handler().catch(showEvidenceError));
-      actions.append(button);
-    });
-    row.append(actions);
-    selected.append(row);
-  });
-  if (!selected.children.length) {
-    selected.append(evidenceElement('div', 'muted', 'No analyst-selected evidence.'));
+  target.replaceChildren(heading, selected, scope);
+  if (!references.length) {
+    selected.append(evidenceElement('p', 'muted', 'No analyst-selected evidence.'));
+    return;
   }
-  target.append(selected);
+  renderWorkbenchPages(selected, references.length, (rows, start, end, restore) => {
+    for (const reference of references.slice(start, end)) {
+      rows.append(renderSelectedEvidenceRow(reference, (trigger) => {
+        target.replaceChildren(heading, selected, scope);
+        restore(trigger);
+      }));
+    }
+  });
+}
+
+function renderSelectedEvidenceRow(reference, restore) {
+  const row = evidenceElement('article', 'workspace-record');
+  row.append(
+    evidenceElement('strong', '', `${reference.evidence_type}: ${reference.source_id}`),
+    evidenceElement('span', 'pill', reference.classification),
+    evidenceElement('p', '', reference.rationale),
+    evidenceElement('div', 'muted', `${reference.selected_by} | ${reference.selected_at}`),
+  );
+  if (asArray(reference.provenance_fields).some(
+    (name) => ['command_line', 'message', 'raw_message'].includes(name),
+  )) {
+    row.append(evidenceElement('div', 'evidence-warning', 'Contains sensitive fields'));
+  }
+  const actions = evidenceElement('div', 'record-actions');
+  [
+    ['Inspect', (trigger) => inspectEvidence(
+      reference.reference_id, false, '#evidenceWorkspace',
+      () => restore(trigger), 'Back to selected evidence',
+    )],
+    ['Update', () => updateEvidenceSelection(reference)],
+    ['Remove', () => removeEvidenceSelection(reference)],
+  ].forEach(([label, handler]) => {
+    const button = evidenceElement('button', '', label);
+    button.type = 'button';
+    button.addEventListener('click', () => handler(button).catch(showEvidenceError));
+    actions.append(button);
+  });
+  row.append(actions);
+  return row;
 }
 
 async function updateEvidenceSelection(reference) {
