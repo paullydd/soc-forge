@@ -167,9 +167,9 @@ def test_findings_browser_contract_is_safe_and_uses_existing_inspection():
     assert ".finding-lifecycle-superseded" in styles
     assert "/supersede" in source
     assert "textContent" in source
-    assert "inspectEvidence(id, false)" in source
-    assert "showWebHypothesis(id)" in source
-    assert "showQueryDecision(id)" in source
+    assert "inspectEvidence(id, false, '#evidenceWorkspace', back" in source
+    assert "showWebHypothesis(id, back" in source
+    assert "showQueryDecision(id, back" in source
     assert "affected_entity" not in source
     assert "Investigation Findings" in workspace
     assert "bindFindingActions()" in workspace

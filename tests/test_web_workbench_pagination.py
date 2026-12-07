@@ -5,10 +5,7 @@ from pathlib import Path
 import pytest
 
 
-WORKBENCH = (
-    Path(__file__).resolve().parents[1]
-    / "soc_forge" / "web" / "static" / "query_workbench.js"
-)
+STATIC = Path(__file__).resolve().parents[1] / "soc_forge" / "web" / "static"
 
 # Exercise the shipped pager against the DOM operations it uses, without a server.
 DOM = """
@@ -31,13 +28,13 @@ const document = { createElement: (tag) => new Element(tag) };
 """
 
 
-def run_pager(script):
+def run_browser_script(script, source="query_workbench.js"):
     node = shutil.which("node")
     if node is None:
-        pytest.skip("Node.js is needed for the web pager behavior check")
+        pytest.skip("Node.js is needed for the web behavior check")
     result = subprocess.run(
         [node, "-"],
-        input=WORKBENCH.read_text(encoding="utf-8") + DOM + script,
+        input=(STATIC / source).read_text(encoding="utf-8") + DOM + script,
         text=True,
         capture_output=True,
         timeout=10,
@@ -46,7 +43,7 @@ def run_pager(script):
 
 
 def test_workbench_pages_jump_and_restore_the_current_row():
-    run_pager("""
+    run_browser_script("""
 const target = new Element('div');
 const visited = [];
 let restore;
@@ -80,7 +77,7 @@ assert.equal(select.value, '2');
 
 @pytest.mark.parametrize(("length", "expected"), [(0, "No results"), (3, "Showing 1–3 of 3")])
 def test_workbench_pages_omit_navigation_when_paging_is_unneeded(length, expected):
-    run_pager(f"""
+    run_browser_script(f"""
 const target = new Element('div');
 const ranges = [];
 renderWorkbenchPages(target, {length}, (rows, start, end) => ranges.push([start, end]));
@@ -89,3 +86,59 @@ assert.deepEqual(controls.children.map((child) => child.tagName), ['span']);
 assert.equal(controls.children[0].textContent, {expected!r});
 assert.deepEqual(ranges, {[[0, length]] if length else []});
 """)
+
+
+def test_investigation_tab_controls_reference_unique_panels():
+    run_browser_script("""
+const state = {};
+const tabs = ['summary', 'findings'].map((value) => ({
+  ...new Element('button'),
+  setAttribute: Element.prototype.setAttribute,
+  dataset: { investigationTab: value },
+  classList: { toggle() {} },
+}));
+const panels = ['summary', 'summary', 'findings'].map((value) =>
+  Object.assign(new Element('section'), { dataset: { investigationTabPanel: value } }));
+document.querySelectorAll = (selector) =>
+  selector === '[data-investigation-tab-panel]' ? panels : tabs;
+
+setInvestigationTab('summary');
+
+assert.deepEqual(panels.map((panel) => panel.hidden), [false, false, true]);
+assert.equal(new Set(panels.map((panel) => panel.id)).size, panels.length);
+assert.deepEqual(tabs[0]['aria-controls'].split(' '), panels.slice(0, 2).map((panel) => panel.id));
+assert.equal(tabs[1]['aria-controls'], panels[2].id);
+""", source="investigations.js")
+
+
+def test_investigation_drilldown_focuses_destination_and_restores_trigger():
+    run_browser_script("""
+(async () => {
+  const destination = new Element('button');
+  const trigger = Object.assign(new Element('button'), { isConnected: true });
+  const state = {};
+  global.state = state;
+  document.querySelectorAll = () => [];
+  global.$ = () => ({ querySelector: () => destination });
+  let back;
+  setInvestigationTab('findings');
+
+  await openInvestigationDrilldown(trigger, 'evidence', '#evidenceWorkspace', async (restore) => {
+    back = restore;
+    assert.equal(state.investigationTab, 'findings');
+  });
+  assert.equal(state.investigationTab, 'evidence');
+  assert.equal(document.activeElement, destination);
+  back();
+  assert.equal(state.investigationTab, 'findings');
+  assert.equal(document.activeElement, trigger);
+
+  await openInvestigationDrilldown(trigger, 'evidence', '#evidenceWorkspace', async () => {
+    setInvestigationTab('timeline');
+  });
+  assert.equal(state.investigationTab, 'timeline');
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source="investigations.js")

@@ -302,19 +302,31 @@ async function openFinding(findingId, investigationId = null, onBack = null, bac
   finding.evidence_ids.forEach((id) => {
     const button = findingNode('button', `View Evidence ${id}`);
     button.type = 'button';
-    button.addEventListener('click', () => inspectEvidence(id, false).catch((error) => findingMessage(error.message, true)));
+    button.addEventListener('click', () => {
+      openInvestigationDrilldown(button, 'evidence', '#evidenceWorkspace', (back) =>
+        inspectEvidence(id, false, '#evidenceWorkspace', back, 'Back to finding'))
+        .catch((error) => findingMessage(error.message, true));
+    });
     detail.appendChild(button);
   });
   finding.hypothesis_ids.forEach((id) => {
     const button = findingNode('button', `View Hypothesis ${id}`);
     button.type = 'button';
-    button.addEventListener('click', () => showWebHypothesis(id).catch((error) => findingMessage(error.message, true)));
+    button.addEventListener('click', () => {
+      openInvestigationDrilldown(button, 'summary', '#reasoningWorkspace', (back) =>
+        showWebHypothesis(id, back, 'Back to finding'))
+        .catch((error) => findingMessage(error.message, true));
+    });
     detail.appendChild(button);
   });
   finding.decision_ids.forEach((id) => {
     const button = findingNode('button', `View Decision ${id}`);
     button.type = 'button';
-    button.addEventListener('click', () => showQueryDecision(id).catch((error) => findingMessage(error.message, true)));
+    button.addEventListener('click', () => {
+      openInvestigationDrilldown(button, 'summary', '#reasoningWorkspace', (back) =>
+        showQueryDecision(id, back, 'Back to finding'))
+        .catch((error) => findingMessage(error.message, true));
+    });
     detail.appendChild(button);
   });
   target.appendChild(detail);

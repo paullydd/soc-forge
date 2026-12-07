@@ -49,8 +49,12 @@ function operationsTypeLabel(item) {
 async function openOperationsSource(item) {
   await openInvestigation(item.investigation_id);
   setView('investigations');
-  if (item.item_type === 'response_action') await openResponseAction(item.source_id);
+  const isAction = item.item_type === 'response_action';
+  const tab = isAction ? 'response' : 'findings';
+  setInvestigationTab(tab);
+  if (isAction) await openResponseAction(item.source_id);
   else await openFinding(item.source_id, item.investigation_id);
+  document.querySelector(`#investigation-tab-${tab}`)?.focus();
 }
 
 function operationsFact(label, value, className) {

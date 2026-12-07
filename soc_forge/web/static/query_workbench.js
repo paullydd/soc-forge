@@ -317,22 +317,28 @@ async function openQueryEntry(entryId, targetSelector, onBack = null) {
   }
   asArray(payload.navigation.hypothesis_ids).forEach((id) => {
     const button = queryNode('button', '', `View Hypothesis ${id}`);
-    button.addEventListener('click', () => showWebHypothesis(id).catch(showReasoningError));
+    button.addEventListener('click', () => {
+      openInvestigationDrilldown(button, 'summary', '#reasoningWorkspace', (back) =>
+        showWebHypothesis(id, back, 'Back to timeline entry')).catch(showQueryError);
+    });
     actions.append(button);
   });
   asArray(payload.navigation.decision_ids).forEach((id) => {
     const button = queryNode('button', '', `View Decision ${id}`);
-    button.addEventListener('click', () => showQueryDecision(id).catch(showReasoningError));
+    button.addEventListener('click', () => {
+      openInvestigationDrilldown(button, 'summary', '#reasoningWorkspace', (back) =>
+        showQueryDecision(id, back, 'Back to timeline entry')).catch(showQueryError);
+    });
     actions.append(button);
   });
   target.append(actions);
 }
 
-async function showQueryDecision(id, onBack = null) {
+async function showQueryDecision(id, onBack = null, backLabel = 'Back to decisions') {
   const target = $('#reasoningWorkspace');
   const payload = await reasoningGet(`${activeReasoningBase()}/reasoning/decisions/${encodeURIComponent(id)}`);
   if (!target?.isConnected) return;
-  openReasoningDetail(target, onBack, 'Back to decisions');
+  openReasoningDetail(target, onBack, backLabel);
   target.append(renderWebDecision(payload.decision));
 }
 
@@ -443,12 +449,18 @@ function renderPivotMatch(item, category) {
   }
   asArray(item.hypothesis_overlays).forEach((overlay) => {
     const hypothesis = queryNode('button', '', `Hypothesis ${overlay.hypothesis_id}: ${overlay.relationship} (${overlay.state})`);
-    hypothesis.addEventListener('click', () => showWebHypothesis(overlay.hypothesis_id).catch(showReasoningError));
+    hypothesis.addEventListener('click', () => {
+      openInvestigationDrilldown(hypothesis, 'summary', '#reasoningWorkspace', (back) =>
+        showWebHypothesis(overlay.hypothesis_id, back, 'Back to pivot results')).catch(showQueryError);
+    });
     row.append(hypothesis);
   });
   asArray(item.decision_overlays).forEach((overlay) => {
     const decision = queryNode('button', '', `Decision ${overlay.decision_id}: ${overlay.decision_type}`);
-    decision.addEventListener('click', () => showQueryDecision(overlay.decision_id).catch(showReasoningError));
+    decision.addEventListener('click', () => {
+      openInvestigationDrilldown(decision, 'summary', '#reasoningWorkspace', (back) =>
+        showQueryDecision(overlay.decision_id, back, 'Back to pivot results')).catch(showQueryError);
+    });
     row.append(decision);
   });
   return row;

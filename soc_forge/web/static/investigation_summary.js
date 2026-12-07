@@ -11,11 +11,9 @@ function showInvestigationSummaryError(error) {
   mount.replaceChildren(summaryNode('p', error.message || 'Investigation summary is unavailable.', 'error'));
 }
 
-async function openSummaryEvidence(evidenceId) {
-  setInvestigationTab('evidence');
-  await inspectEvidence(evidenceId, false);
-  const target = document.querySelector('#evidenceWorkspace');
-  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+async function openSummaryEvidence(evidenceId, trigger) {
+  await openInvestigationDrilldown(trigger, 'evidence', '#evidenceWorkspace', (back) =>
+    inspectEvidence(evidenceId, false, '#evidenceWorkspace', back, 'Back to summary'));
 }
 
 async function openSummaryTimeline() {
@@ -26,7 +24,13 @@ async function openSummaryTimeline() {
 function summaryButton(label, handler) {
   const button = summaryNode('button', label);
   button.type = 'button';
-  button.addEventListener('click', () => handler().catch(showInvestigationSummaryError));
+  button.addEventListener('click', () => {
+    const status = document.querySelector('#investigationSummaryLinkStatus');
+    if (status) status.textContent = '';
+    handler(button).catch((error) => {
+      if (status?.isConnected) status.textContent = error.message;
+    });
+  });
   return button;
 }
 
@@ -64,6 +68,10 @@ function renderInvestigationSummary(summary) {
   heading.appendChild(summaryNode('h2', 'Investigation Summary'));
   heading.appendChild(summaryNode('span', summary.mode === 'full' ? 'Full context' : 'Offline context', 'badge'));
   mount.appendChild(heading);
+  const linkStatus = summaryNode('div', '', 'error');
+  linkStatus.id = 'investigationSummaryLinkStatus';
+  linkStatus.setAttribute('role', 'status');
+  mount.appendChild(linkStatus);
   mount.appendChild(summaryNode('p', summary.narrative, 'workspace-help'));
 
   const overview = summaryNode('div', null, 'summary-overview');
@@ -114,7 +122,7 @@ function renderInvestigationSummary(summary) {
     record.appendChild(summaryNode('span', item.classification, 'badge'));
     if (item.sensitive_content) record.appendChild(summaryNode('span', 'Sensitive', 'badge severity-high'));
     record.appendChild(summaryNode('p', item.rationale_summary || 'No rationale recorded.'));
-    record.appendChild(summaryButton('Open evidence', () => openSummaryEvidence(item.evidence_id)));
+    record.appendChild(summaryButton('Open evidence', (button) => openSummaryEvidence(item.evidence_id, button)));
     evidence.appendChild(record);
   });
   mount.appendChild(evidence);
@@ -128,14 +136,18 @@ function renderInvestigationSummary(summary) {
     record.appendChild(summaryNode('strong', item.hypothesis_id));
     record.appendChild(summaryNode('p', item.statement_summary));
     record.appendChild(summaryNode('p', `Analyst assessment: ${item.state}`));
-    record.appendChild(summaryButton('Open hypothesis', () => showWebHypothesis(item.hypothesis_id)));
+    record.appendChild(summaryButton('Open hypothesis', (button) =>
+      openInvestigationDrilldown(button, 'summary', '#reasoningWorkspace', (back) =>
+        showWebHypothesis(item.hypothesis_id, back, 'Back to summary'))));
     reasoning.appendChild(record);
   });
   summary.decisions.forEach((item) => {
     const record = summaryNode('article', null, 'workspace-record');
     record.appendChild(summaryNode('strong', `${item.decision_id}: ${item.outcome}`));
     record.appendChild(summaryNode('p', item.rationale_summary));
-    record.appendChild(summaryButton('Open decision', () => showQueryDecision(item.decision_id)));
+    record.appendChild(summaryButton('Open decision', (button) =>
+      openInvestigationDrilldown(button, 'summary', '#reasoningWorkspace', (back) =>
+        showQueryDecision(item.decision_id, back, 'Back to summary'))));
     reasoning.appendChild(record);
   });
   mount.appendChild(reasoning);
@@ -168,10 +180,9 @@ function renderInvestigationSummary(summary) {
         record.appendChild(summaryNode('p', `ATT&CK: ${item.attack_tactics.concat(item.attack_techniques).join(', ')}`));
       }
       item.limitations.forEach((value) => record.appendChild(summaryNode('p', `Limitation: ${value}`)));
-      record.appendChild(summaryButton('Open Finding', () => {
-        setInvestigationTab('findings');
-        return openFinding(item.finding_id);
-      }));
+      record.appendChild(summaryButton('Open Finding', (button) =>
+        openInvestigationDrilldown(button, 'findings', '#findingWorkspace', (back) =>
+          openFinding(item.finding_id, null, back, 'Back to summary'))));
       analystFindings.appendChild(record);
     });
   });

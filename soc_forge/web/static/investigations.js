@@ -126,19 +126,38 @@ function setInvestigationTab(tab) {
   const allowed = new Set(['summary', 'findings', 'evidence', 'timeline', 'response', 'handoff']);
   const selected = allowed.has(tab) ? tab : 'summary';
   state.investigationTab = selected;
+  const panelsByTab = new Map();
+  document.querySelectorAll('[data-investigation-tab-panel]').forEach((panel) => {
+    const tab = panel.dataset.investigationTabPanel;
+    const ids = panelsByTab.get(tab) || [];
+    panel.id = 'investigation-panel-' + tab + '-' + (ids.length + 1);
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', 'investigation-tab-' + tab);
+    panel.hidden = tab !== selected;
+    ids.push(panel.id);
+    panelsByTab.set(tab, ids);
+  });
   document.querySelectorAll('[data-investigation-tab]').forEach((button) => {
-    const active = button.dataset.investigationTab === selected;
+    const tab = button.dataset.investigationTab;
+    const active = tab === selected;
     button.classList.toggle('active', active);
     button.setAttribute('aria-selected', String(active));
-    button.setAttribute('aria-controls', 'investigation-panel-' + button.dataset.investigationTab);
+    button.setAttribute('aria-controls', (panelsByTab.get(tab) || []).join(' '));
     button.tabIndex = active ? 0 : -1;
   });
-  document.querySelectorAll('[data-investigation-tab-panel]').forEach((panel) => {
-    panel.id = 'investigation-panel-' + panel.dataset.investigationTabPanel;
-    panel.setAttribute('role', 'tabpanel');
-    panel.setAttribute('aria-labelledby', 'investigation-tab-' + panel.dataset.investigationTabPanel);
-    panel.hidden = panel.dataset.investigationTabPanel !== selected;
-  });
+}
+
+async function openInvestigationDrilldown(trigger, tab, targetSelector, load) {
+  const origin = state.investigationTab;
+  const back = () => {
+    if (!trigger.isConnected) return;
+    setInvestigationTab(origin);
+    trigger.focus();
+  };
+  await load(back);
+  if (!trigger.isConnected || state.investigationTab !== origin) return;
+  setInvestigationTab(tab);
+  $(targetSelector)?.querySelector('button')?.focus();
 }
 
 function bindInvestigationTabs() {
@@ -1508,13 +1527,13 @@ function openReasoningDetail(target, onBack, label) {
   back.focus();
 }
 
-async function showWebHypothesis(hypothesisId, onBack = null) {
+async function showWebHypothesis(hypothesisId, onBack = null, backLabel = 'Back to hypotheses') {
   const target = $('#reasoningWorkspace');
   const payload = await reasoningGet(
     `${activeReasoningBase()}/hypotheses/${encodeURIComponent(hypothesisId)}`,
   );
   if (!target?.isConnected) return;
-  openReasoningDetail(target, onBack, 'Back to hypotheses');
+  openReasoningDetail(target, onBack, backLabel);
   const hypothesis = payload.hypothesis;
   const detail = evidenceElement('article', 'workspace-record reasoning-detail');
   detail.append(

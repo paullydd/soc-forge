@@ -167,11 +167,11 @@ def test_summary_browser_contract_uses_safe_dom_and_existing_navigation():
     assert "replaceChildren" in source
     assert "innerHTML" not in source
     assert "localStorage" not in source
-    assert "inspectEvidence(evidenceId, false)" in source
-    assert "showWebHypothesis(item.hypothesis_id)" in source
-    assert "showQueryDecision(item.decision_id)" in source
+    assert "inspectEvidence(evidenceId, false, '#evidenceWorkspace', back" in source
+    assert "showWebHypothesis(item.hypothesis_id, back" in source
+    assert "showQueryDecision(item.decision_id, back" in source
     assert "openQueryTimeline" in source
-    assert "openFinding(item.finding_id)" in source
+    assert "openFinding(item.finding_id, null, back" in source
     assert "innerHTML" not in source
     assert "/summary" in source
     assert "loadInvestigationSummary().catch" in investigations
