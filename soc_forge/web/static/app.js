@@ -32,6 +32,8 @@ const state = {
   reasoningSummary: null,
   reasoningDraft: null,
   activeCaseId: null,
+  caseDetailOpen: false,
+  casePage: 0,
   view: "overview",
   search: "",
   runningScenario: false,
@@ -128,6 +130,8 @@ async function runScenario() {
     }
     state.workspace = payload.workspace;
     state.activeCaseId = state.workspace.cases[0]?.case_id || null;
+    state.caseDetailOpen = false;
+    state.casePage = 0;
     render();
   } finally {
     state.runningScenario = false;
@@ -226,6 +230,8 @@ async function confirmIngestFile() {
     if (!response.ok) throw new Error(payload.error || 'Unable to ingest uploaded file');
     state.workspace = payload.workspace;
     state.activeCaseId = state.workspace.cases[0]?.case_id || null;
+    state.caseDetailOpen = false;
+    state.casePage = 0;
     state.ingestPreview = null;
     input.value = '';
     state.ingestFileFormats = [];
@@ -376,6 +382,7 @@ function goToDemoStep(stepIndex) {
   if (step.detectionTab) state.detectionTab = step.detectionTab;
   if (step.view === 'cases' || step.view === 'graph') {
     state.activeCaseId = highestRiskCaseId() || state.activeCaseId;
+    if (step.view === 'cases') state.caseDetailOpen = true;
   }
   setView(step.view);
   render();
@@ -460,21 +467,47 @@ function renderCaseStats(caseItem, quality) {
     </div>`;
 }
 
+function showCasePane(detailOpen) {
+  state.caseDetailOpen = detailOpen;
+  $('#caseListPanel').hidden = detailOpen;
+  $('#caseDetailPanel').hidden = !detailOpen;
+}
+
 function renderCases() {
   const cases = sortedCases();
-  if (!cases.some((caseItem) => caseItem.case_id === state.activeCaseId) && cases.length) state.activeCaseId = cases[0].case_id;
-  $('#caseList').innerHTML = cases.length ? cases.map((caseItem) => `
-    <button class="case-row ${caseItem.case_id === state.activeCaseId ? 'active' : ''}" data-case-id="${escapeHtml(caseItem.case_id)}">
-      <div class="case-title">${escapeHtml(caseItem.title)}</div>
-      <div class="case-meta">
-        <span class="pill ${severityClass(caseItem.severity)}">${escapeHtml(caseItem.severity)}</span>
-        <span class="pill">Risk ${caseRisk(caseItem)}</span>
-        <span class="pill">Quality ${qualityScore(caseItem)}/100</span>
-        <span class="pill mono">${escapeHtml(caseItem.case_id)}</span>
-      </div>
-    </button>`).join('') : '<div class="empty-state">No matching cases.</div>';
-  document.querySelectorAll('.case-row').forEach((button) => button.addEventListener('click', () => { state.activeCaseId = button.dataset.caseId; renderCases(); }));
-  renderCaseDetail(cases.find((caseItem) => caseItem.case_id === state.activeCaseId));
+  const selected = cases.find((caseItem) => caseItem.case_id === state.activeCaseId);
+  if (!selected && cases.length) state.activeCaseId = cases[0].case_id;
+  const list = $('#caseList');
+  if (!cases.length) {
+    state.casePage = 0;
+    list.replaceChildren(queryNode('p', 'empty-state', 'No matching cases.'));
+  } else {
+    renderWorkbenchPages(list, cases.length, (rows, start, end) => {
+      rows.innerHTML = cases.slice(start, end).map((caseItem) => `
+        <button type="button" class="case-row ${caseItem.case_id === state.activeCaseId ? 'active' : ''}" data-case-id="${escapeHtml(caseItem.case_id)}">
+          <div class="case-title">${escapeHtml(caseItem.title)}</div>
+          <div class="case-meta">
+            <span class="pill ${severityClass(caseItem.severity)}">${escapeHtml(caseItem.severity)}</span>
+            <span class="pill">Risk ${caseRisk(caseItem)}</span>
+            <span class="pill">Quality ${qualityScore(caseItem)}/100</span>
+            <span class="pill mono">${escapeHtml(caseItem.case_id)}</span>
+          </div>
+        </button>`).join('');
+      Array.from(rows.children).forEach((button, index) => {
+        button.addEventListener('click', () => {
+          const caseItem = cases[start + index];
+          state.activeCaseId = caseItem.case_id;
+          rows.querySelector('.case-row.active')?.classList.remove('active');
+          button.classList.add('active');
+          renderCaseDetail(caseItem);
+          showCasePane(true);
+          $('#backToCasesButton').focus();
+        });
+      });
+    }, { initialPage: state.casePage, onPageChange: (page) => { state.casePage = page; } });
+  }
+  showCasePane(Boolean(selected && state.caseDetailOpen));
+  if (state.caseDetailOpen) renderCaseDetail(selected);
 }
 
 function renderCaseDetail(caseItem) {
@@ -749,8 +782,21 @@ if ($('#refreshInvestigationsButton')) $('#refreshInvestigationsButton').addEven
 $('#startDemoButton').addEventListener('click', () => startGuidedDemo().catch((error) => { state.runningScenario = false; renderScenarioButton(); alert(error.message); }));
 $('#nextDemoStepButton').addEventListener('click', advanceGuidedDemo);
 $('#closeDemoButton').addEventListener('click', () => { state.demo.active = false; render(); });
-$('#searchInput').addEventListener('input', (event) => { state.search = event.target.value; render(); });
-$('#caseSort').addEventListener('change', renderCases);
+$('#searchInput').addEventListener('input', (event) => {
+  state.search = event.target.value;
+  state.casePage = 0;
+  state.caseDetailOpen = false;
+  render();
+});
+$('#caseSort').addEventListener('change', () => {
+  state.casePage = 0;
+  renderCases();
+});
+$('#backToCasesButton').addEventListener('click', () => {
+  showCasePane(false);
+  const row = $('#caseList .case-row.active');
+  (row || $('#caseSort')).focus();
+});
 bindOperationsQueue();
 bindCommandCenter();
 

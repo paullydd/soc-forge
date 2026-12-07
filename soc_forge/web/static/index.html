@@ -134,22 +134,21 @@
       </section>
 
       <section id="casesView" class="view">
-        <div class="split-layout">
-          <section class="panel list-panel">
-            <div class="panel-head">
-              <h2>Cases</h2>
-              <select id="caseSort" aria-label="Sort cases">
-                <option value="risk">Risk</option>
-                <option value="quality">Quality</option>
-                <option value="time">Time</option>
-              </select>
-            </div>
-            <div id="caseList" class="case-list"></div>
-          </section>
-          <section class="panel detail-panel">
-            <div id="caseDetail" class="empty-state">Select a case to review its brief, evidence, timeline, and guidance.</div>
-          </section>
-        </div>
+        <section id="caseListPanel" class="panel list-panel">
+          <div class="panel-head">
+            <h2>Cases</h2>
+            <select id="caseSort" aria-label="Sort cases">
+              <option value="risk">Risk</option>
+              <option value="quality">Quality</option>
+              <option value="time">Time</option>
+            </select>
+          </div>
+          <div id="caseList" class="case-list"></div>
+        </section>
+        <section id="caseDetailPanel" class="panel detail-panel" hidden>
+          <button id="backToCasesButton" type="button">Back to cases</button>
+          <div id="caseDetail"></div>
+        </section>
       </section>
 
       <section id="investigationsView" class="view">

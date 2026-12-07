@@ -191,8 +191,8 @@ function renderQueryTimeline(payload, target) {
   });
 }
 
-function renderWorkbenchPages(target, length, renderRows) {
-  const rows = queryNode('div');
+function renderWorkbenchPages(target, length, renderRows, { initialPage = 0, onPageChange } = {}) {
+  const rows = queryNode('div', 'workbench-page-rows');
   const controls = queryNode('div', 'workspace-actions');
   const previous = queryNode('button', '', 'Previous page');
   const next = queryNode('button', '', 'Next page');
@@ -202,7 +202,7 @@ function renderWorkbenchPages(target, length, renderRows) {
   count.tabIndex = -1;
   controls.append(previous, count, next);
   const pageCount = Math.ceil(length / workbenchPageSize);
-  let page = 0;
+  let page = Math.min(initialPage, pageCount - 1);
 
   function restore(trigger) {
     target.replaceChildren(controls, rows);
@@ -217,6 +217,7 @@ function renderWorkbenchPages(target, length, renderRows) {
     count.textContent = `Showing ${start + 1}–${end} of ${length}`;
     previous.disabled = page === 0;
     next.disabled = page === pageCount - 1;
+    onPageChange?.(page);
   }
 
   previous.addEventListener('click', () => {
