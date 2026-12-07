@@ -338,22 +338,33 @@ function renderAnalysisTimeline() {
   const notice = analysisNode('div', undefined, 'analysis-semantic-notice');
   notice.append(analysisNode('strong', 'Chronology is not causality'), analysisNode('span', 'Ordering recorded activity does not establish a shared attack, campaign, or causal relationship.'));
   const filters = analysisNode('div', undefined, 'analysis-filter-bar');
+  const disclosure = analysisNode('details', undefined, 'analysis-untimed');
+  const filterSummary = analysisNode('summary', 'Filters');
+  disclosure.append(filterSummary, filters);
+  const toolbar = analysisNode('div', undefined, 'workspace-actions analysis-timeline-toolbar');
+  const activeFilters = analysisNode('div', undefined, 'pill-row');
+  const results = analysisNode('div');
+  const exportButton = analysisNode('button', 'Export filtered CSV', 'link-button');
+  exportButton.type = 'button';
+  const refreshResults = () => renderAnalysisTimelineResults(timeline, results, exportButton, activeFilters, filterSummary);
   const startInput = analysisNode('input');
   startInput.type = 'datetime-local';
   startInput.step = '60';
+  startInput.dataset.analysisTimelineFilter = 'start_time';
   startInput.value = state.analysisTimelineFilters.start_time || '';
   const startLabel = analysisNode('label', 'From (local time)');
   startLabel.append(startInput);
   const endInput = analysisNode('input');
   endInput.type = 'datetime-local';
   endInput.step = '60';
+  endInput.dataset.analysisTimelineFilter = 'end_time';
   endInput.value = state.analysisTimelineFilters.end_time || '';
   const endLabel = analysisNode('label', 'To (local time)');
   endLabel.append(endInput);
   const updateTimeWindow = () => {
     state.analysisTimelineFilters.start_time = startInput.value;
     state.analysisTimelineFilters.end_time = endInput.value;
-    renderAnalysisTimeline();
+    refreshResults();
   };
   startInput.addEventListener('change', updateTimeWindow);
   endInput.addEventListener('change', updateTimeWindow);
@@ -368,7 +379,7 @@ function renderAnalysisTimeline() {
     const query = searchInput.value.trim();
     if (query) state.analysisTimelineFilters.query = query;
     else delete state.analysisTimelineFilters.query;
-    renderAnalysisTimeline();
+    refreshResults();
   };
   const searchButton = analysisNode('button', 'Search', 'link-button');
   searchButton.type = 'button';
@@ -379,7 +390,7 @@ function renderAnalysisTimeline() {
       applySearch();
     }
   });
-  filters.append(searchLabel, searchButton);
+  toolbar.append(searchLabel, searchButton);
   const quickRanges = analysisNode('div', undefined, 'analysis-time-presets');
   quickRanges.append(analysisNode('span', 'Quick range', 'muted'));
   const localInputValue = (date) => {
@@ -399,7 +410,9 @@ function renderAnalysisTimeline() {
         new Date(end.getTime() - duration),
       );
       state.analysisTimelineFilters.end_time = localInputValue(end);
-      renderAnalysisTimeline();
+      startInput.value = state.analysisTimelineFilters.start_time;
+      endInput.value = state.analysisTimelineFilters.end_time;
+      refreshResults();
     });
     quickRanges.append(button);
   });
@@ -420,7 +433,11 @@ function renderAnalysisTimeline() {
       (Array.isArray(value) ? value : [value]).filter(Boolean).forEach((entry) => values.add(entry));
     });
     [...values].sort().forEach((value) => { const option = analysisNode('option', value); option.value = value; select.append(option); });
-    select.addEventListener('change', (event) => { state.analysisTimelineFilters[key] = event.target.value; renderAnalysisTimeline(); });
+    select.dataset.analysisTimelineFilter = key;
+    select.addEventListener('change', () => {
+      state.analysisTimelineFilters[key] = select.value;
+      refreshResults();
+    });
     select.value = state.analysisTimelineFilters[key] || '';
     wrapper.append(select); filters.append(wrapper);
   });
@@ -428,9 +445,10 @@ function renderAnalysisTimeline() {
   clearFilters.type = 'button';
   clearFilters.addEventListener('click', () => {
     state.analysisTimelineFilters = {};
-    renderAnalysisTimeline();
+    searchInput.value = '';
+    filters.querySelectorAll('[data-analysis-timeline-filter]').forEach((input) => { input.value = ''; });
+    refreshResults();
   });
-  filters.append(clearFilters);
   const sortLabel = analysisNode('label', 'Order');
   const sortSelect = analysisNode('select');
   [['oldest', 'Oldest first'], ['newest', 'Newest first']].forEach(([value, label]) => {
@@ -441,21 +459,26 @@ function renderAnalysisTimeline() {
   sortSelect.value = state.analysisTimelineSort || 'oldest';
   sortSelect.addEventListener('change', (event) => {
     state.analysisTimelineSort = event.target.value;
-    renderAnalysisTimeline();
+    refreshResults();
   });
   sortLabel.append(sortSelect);
-  filters.append(sortLabel);
+  toolbar.append(sortLabel, clearFilters, exportButton);
+  target.append(notice, toolbar, disclosure, activeFilters, results);
+  refreshResults();
+}
 
-  const startTime = state.analysisTimelineFilters.start_time
-    ? new Date(state.analysisTimelineFilters.start_time).getTime() : null;
-  const endTime = state.analysisTimelineFilters.end_time
-    ? new Date(state.analysisTimelineFilters.end_time).getTime() : null;
+
+function filterAnalysisTimeline(timeline, filters, sort) {
+  const startTime = filters.start_time
+    ? new Date(filters.start_time).getTime() : null;
+  const endTime = filters.end_time
+    ? new Date(filters.end_time).getTime() : null;
   const invalidRange = (startTime !== null && !Number.isFinite(startTime))
     || (endTime !== null && !Number.isFinite(endTime))
     || (startTime !== null && endTime !== null && startTime > endTime);
-  const fieldFilters = Object.entries(state.analysisTimelineFilters)
+  const fieldFilters = Object.entries(filters)
     .filter(([key]) => key !== 'start_time' && key !== 'end_time' && key !== 'query');
-  const searchQuery = String(state.analysisTimelineFilters.query || '').trim().toLocaleLowerCase();
+  const searchQuery = String(filters.query || '').trim().toLocaleLowerCase();
   const matches = (row) => {
     if (invalidRange) return false;
     const timestamp = Date.parse(row.timestamp);
@@ -467,13 +490,27 @@ function renderAnalysisTimeline() {
       || (Array.isArray(row[key]) ? row[key].includes(value) : row[key] === value));
   };
   const rows = timeline.entries.filter(matches);
-  const displayRows = state.analysisTimelineSort === 'newest' ? [...rows].reverse() : rows;
+  const displayRows = sort === 'newest' ? [...rows].reverse() : rows;
   const untimedRows = timeline.untimed_entries.filter(matches);
+  return { invalidRange, displayRows, untimedRows };
+}
+
+function renderAnalysisTimelineResults(timeline, results, exportButton, activeFilters, filterSummary) {
+  const { invalidRange, displayRows, untimedRows } = filterAnalysisTimeline(
+    timeline, state.analysisTimelineFilters, state.analysisTimelineSort,
+  );
+  const labels = {
+    start_time: 'From', end_time: 'To', query: 'Search', investigation_id: 'Investigation',
+    source_type: 'Source type', attribution: 'Attribution', attack_tactics: 'ATT&CK tactic',
+    attack_techniques: 'ATT&CK technique',
+  };
+  const applied = Object.entries(state.analysisTimelineFilters).filter(([, value]) => value);
+  filterSummary.textContent = applied.length ? `Filters (${applied.length} active)` : 'Filters';
+  activeFilters.replaceChildren(...applied.map(([key, value]) =>
+    analysisNode('span', `${labels[key] || key}: ${value}`, 'pill')));
   const exportRows = [...displayRows, ...untimedRows];
-  const exportButton = analysisNode('button', 'Export filtered CSV', 'link-button');
-  exportButton.type = 'button';
   exportButton.disabled = exportRows.length === 0;
-  exportButton.addEventListener('click', () => {
+  exportButton.onclick = () => {
     const columns = ['Timestamp', 'Attribution', 'Activity type', 'Title', 'Source ID', 'Investigation ID'];
     const csvCell = (value) => {
       let text = Array.isArray(value) ? value.join('; ') : String(value ?? '');
@@ -497,17 +534,16 @@ function renderAnalysisTimeline() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  });
-  filters.append(exportButton);
+  };
   const list = analysisNode('div', undefined, 'analysis-timeline-list');
   if (invalidRange) {
     list.append(analysisEmpty('Invalid time window', 'Choose a start time that is not later than the end time.'));
-  } else if (!rows.length) {
+  } else if (!displayRows.length) {
     list.append(analysisEmpty('No timed activity', 'No chronological entries match the current filters.'));
   }
   list.prepend(analysisNode(
     'p',
-    `Showing ${rows.length} of ${timeline.entries.length} timed entries. Time bounds use your browser's local time. Untimed activity remains below.`,
+    `Showing ${displayRows.length} of ${timeline.entries.length} timed entries. Time bounds use your browser's local time. Untimed activity remains below.`,
     'muted',
   ));
   appendAnalysisPages(list, displayRows, (row) => {
@@ -520,7 +556,7 @@ function renderAnalysisTimeline() {
   untimed.append(analysisNode('summary', 'Untimed activity · ' + untimedRows.length));
   appendAnalysisPages(untimed, untimedRows, (row) =>
     analysisNode('div', row.title + ' · ' + row.source_id, 'analysis-compact-row'));
-  target.append(notice, filters, list, untimed);
+  results.replaceChildren(list, untimed);
 }
 
 function renderAnalysisHunts() {

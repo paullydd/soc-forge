@@ -717,3 +717,26 @@ def test_handoff_export_requires_acknowledgement_and_locks_controls_during_save(
   process.exitCode = 1;
 });
 """, source="investigations.js")
+
+
+def test_temporal_analysis_filters_keep_order_and_handle_untimed_entries():
+    run_browser_script("""
+const first = { timestamp: '2026-12-04T10:00:00Z', title: 'First alert', attribution: 'machine', attack_tactics: ['Execution'] };
+const second = { timestamp: '2026-12-04T11:00:00Z', title: 'Second alert', attribution: 'machine', attack_tactics: ['Execution'] };
+const note = { title: 'Untimed analyst note', attribution: 'analyst', attack_tactics: [] };
+const timeline = { entries: [first, second], untimed_entries: [note] };
+
+assert.deepEqual(filterAnalysisTimeline(timeline, {}, 'newest'), {
+  invalidRange: false, displayRows: [second, first], untimedRows: [note],
+});
+assert.deepEqual(filterAnalysisTimeline(timeline, { attribution: 'analyst', query: 'ANALYST' }, 'oldest'), {
+  invalidRange: false, displayRows: [], untimedRows: [note],
+});
+assert.deepEqual(filterAnalysisTimeline(timeline, { start_time: second.timestamp, attack_tactics: 'Execution' }, 'oldest'), {
+  invalidRange: false, displayRows: [second], untimedRows: [],
+});
+assert.deepEqual(filterAnalysisTimeline(timeline, { start_time: second.timestamp, end_time: first.timestamp }, 'oldest'), {
+  invalidRange: true, displayRows: [], untimedRows: [],
+});
+assert.deepEqual(timeline.entries, [first, second]);
+""", source="security_analysis.js")
