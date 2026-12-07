@@ -450,6 +450,11 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 .information-row { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .information-row:first-of-type { border-top: 0; }
 .information-list, .information-list > .workbench-page-rows { display: grid; gap: var(--space-3); }
+#investigationReport > .panel + .panel { margin-top: var(--space-3); }
+#investigationReport .information-toolbar label { width: min(100%, 420px); min-width: 0; }
+#investigationReport .information-toolbar select { width: 100%; min-width: 0; }
+#investigationReport .information-row p { margin: 0; }
+
 #exportCenter > .information-record { margin-top: var(--space-3); }
 .information-record { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); overflow-wrap: anywhere; }
 .information-record p { margin: 0; }

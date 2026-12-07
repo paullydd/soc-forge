@@ -223,19 +223,23 @@ function renderInvestigationReport() {
   }
   select.value = report.investigation_id;
   const identity = infoNode('section', undefined, 'panel information-section');
-  identity.append(infoNode('h3', report.title), infoFacts([
-    ['Investigation ID', report.investigation_id], ['Status', infoLabel(report.status)],
-    ['Owner', report.owner || 'Unassigned'], ['Revision', report.revision],
-    ['Source mode', report.mode.toUpperCase()], ['Updated', formatUtcTimestamp(report.updated_at, 'Unknown')],
-  ]));
+  const overview = infoNode('div', undefined, 'pill-row');
+  overview.append(
+    infoNode('span', report.investigation_id, 'pill technical-id'),
+    infoNode('span', infoLabel(report.status), 'pill'),
+    infoNode('span', 'Owner: ' + (report.owner || 'Unassigned'), 'pill'),
+    infoNode('span', report.mode.toUpperCase() + ' context', 'pill'),
+  );
+  identity.append(infoNode('h3', report.title), overview);
   const assessment = infoNode('section', undefined, 'panel information-section');
   assessment.append(infoNode('h3', 'Analyst assessment'));
-  for (const [title, findings] of [
-    ['Active Findings', report.active_findings],
-    ['Historical Findings', report.historical_findings],
+  for (const [title, findings, open] of [
+    ['Active Findings', report.active_findings, true],
+    ['Historical Findings', report.historical_findings, false],
   ]) {
     if (!findings.length) continue;
     const group = infoNode('details', undefined, 'summary-disclosure');
+    group.open = open;
     group.append(infoNode('summary', `${title} (${findings.length})`));
     appendReportingPages(group, findings, (finding) => {
       const row = infoNode('div', undefined, 'information-row');
@@ -245,8 +249,9 @@ function renderInvestigationReport() {
     assessment.append(group);
   }
   if (!report.active_findings.length && !report.historical_findings.length) assessment.append(infoEmpty('No Findings', 'No durable Findings are recorded for this Investigation.'));
-  const facts = infoNode('section', undefined, 'panel information-section');
-  facts.append(infoNode('h3', 'Reporting context'), infoFacts([
+  const facts = infoNode('details', undefined, 'panel summary-disclosure');
+  facts.append(infoNode('summary', 'Reporting context'), infoFacts([
+    ['Revision', report.revision], ['Updated', formatUtcTimestamp(report.updated_at, 'Unknown')],
     ['Evidence references', report.evidence_count], ['Hypotheses', report.hypotheses.length],
     ['Decisions', report.decisions.length], ['Annotations', report.annotations.length],
     ['Response Actions', report.response_actions.length],
