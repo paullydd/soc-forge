@@ -142,9 +142,8 @@ function renderCommandRecentActivity() {
           .catch((error) => target.replaceChildren(commandNode('div', error.message, 'notice')));
       } else {
         if (item.detectionTab) {
-          state.activeDetectionAlertId = item.alertKey;
           setDetectionTab(item.detectionTab);
-          renderDetectionAlerts();
+          renderDetectionAlerts(item.alertKey);
         }
         setView(item.destination);
       }

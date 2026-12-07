@@ -155,9 +155,8 @@ function bindDetectionWorkspace() {
 }
 
 function openDetectionAlert(key) {
-  state.activeDetectionAlertId = key;
   setDetectionTab('alerts');
-  renderDetectionAlerts();
+  renderDetectionAlerts(key);
 }
 
 function openDetectionRule(ruleId) {
@@ -338,7 +337,7 @@ function renderAlertDetail(alert) {
   return detail;
 }
 
-function renderDetectionAlerts() {
+function renderDetectionAlerts(preferredKey = null) {
   const mount = document.querySelector('#detectionAlerts');
   if (!mount) return;
   mount.replaceChildren();
@@ -356,7 +355,9 @@ function renderDetectionAlerts() {
   filter.addEventListener('change', () => {
     state.detectionSeverity = filter.value;
     state.activeDetectionAlertId = null;
+    state.detectionAlertPage = 0;
     renderDetectionAlerts();
+    mount.querySelector('select')?.focus();
   });
   toolbar.append(heading, filter);
   mount.appendChild(toolbar);
@@ -366,26 +367,51 @@ function renderDetectionAlerts() {
     (state.detectionSeverity === 'all' || detectionSeverity(alert.severity) === state.detectionSeverity)
     && matchesSearch(alert)
   ));
-  if (!rows.some((item) => item.key === state.activeDetectionAlertId)) {
-    state.activeDetectionAlertId = rows[0]?.key || null;
+  const preferredIndex = rows.findIndex((item) => item.key === preferredKey);
+  if (preferredIndex >= 0) {
+    state.activeDetectionAlertId = preferredKey;
+    state.detectionAlertPage = Math.floor(preferredIndex / workbenchPageSize);
   }
+
   const layout = detectionNode('div', null, 'detection-browser');
-  const list = detectionNode('div', null, 'detection-record-list detection-browser-list');
-  rows.forEach(({ alert, key }) => {
-    const row = detectionButton('', () => openDetectionAlert(key), 'detection-record');
-    row.classList.toggle('active', key === state.activeDetectionAlertId);
-    row.setAttribute('aria-pressed', String(key === state.activeDetectionAlertId));
-    const head = detectionNode('div', null, 'detection-record-head');
-    head.append(detectionBadge(alert.severity), detectionNode('span', alert.rule_id || 'Unknown rule', 'technical-id'));
-    row.append(head, detectionNode('strong', alert.title || 'Untitled alert'), presentationTime(alert.timestamp, 'Unknown time'));
-    const context = alertContextRows(alert).slice(0, 3).map(([keyName, value]) => `${keyName.replaceAll('_', ' ')}: ${value}`).join(' · ');
-    if (context) row.appendChild(detectionNode('span', context, 'muted'));
-    list.appendChild(row);
-  });
-  if (!rows.length) list.appendChild(detectionNode('div', 'No alerts match the current severity and analysis filter.', 'empty-state'));
-  const selected = rows.find((item) => item.key === state.activeDetectionAlertId)?.alert;
-  layout.append(list, renderAlertDetail(selected));
+  const list = detectionNode('div', null, 'detection-record-list detection-browser-list detection-alert-list');
+  const detail = detectionNode('div');
+  layout.append(list, detail);
   mount.appendChild(layout);
+  if (!rows.length) {
+    state.activeDetectionAlertId = null;
+    state.detectionAlertPage = 0;
+    list.append(detectionNode('div', 'No alerts match the current severity and analysis filter.', 'empty-state'));
+    detail.append(renderAlertDetail());
+    return;
+  }
+
+  renderWorkbenchPages(list, rows.length, (pageRows, start, end) => {
+    const page = rows.slice(start, end);
+    const selected = page.find((item) => item.key === state.activeDetectionAlertId) || page[0];
+    state.activeDetectionAlertId = selected.key;
+    detail.replaceChildren(renderAlertDetail(selected.alert));
+    page.forEach(({ alert, key }) => {
+      const row = detectionButton('', () => {
+        const previous = pageRows.querySelector('.detection-record.active');
+        previous?.classList.remove('active');
+        previous?.setAttribute('aria-pressed', 'false');
+        row.classList.add('active');
+        row.setAttribute('aria-pressed', 'true');
+        state.activeDetectionAlertId = key;
+        detail.replaceChildren(renderAlertDetail(alert));
+      }, 'detection-record');
+      row.classList.toggle('active', key === selected.key);
+      row.setAttribute('aria-pressed', String(key === selected.key));
+      const head = detectionNode('div', null, 'detection-record-head');
+      head.append(detectionBadge(alert.severity), detectionNode('span', alert.rule_id || 'Unknown rule', 'technical-id'));
+      row.append(head, detectionNode('strong', alert.title || 'Untitled alert'), presentationTime(alert.timestamp, 'Unknown time'));
+      pageRows.append(row);
+    });
+  }, {
+    initialPage: state.detectionAlertPage,
+    onPageChange: (page) => { state.detectionAlertPage = page; },
+  });
 }
 
 function renderRuleDetail(rule, count) {

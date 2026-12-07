@@ -15,6 +15,7 @@ const state = {
   activeOperationsItemId: null,
   detectionTab: "overview",
   detectionSeverity: "all",
+  detectionAlertPage: 0,
   detectionRuleFilter: "all",
   activeDetectionAlertId: null,
   activeDetectionRuleId: null,
@@ -814,6 +815,7 @@ $('#searchInput').addEventListener('input', (event) => {
   state.search = event.target.value;
   state.casePage = 0;
   state.caseDetailOpen = false;
+  state.detectionAlertPage = 0;
   render();
 });
 $('#caseSort').addEventListener('change', () => {
