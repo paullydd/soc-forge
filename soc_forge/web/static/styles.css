@@ -445,7 +445,8 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 .information-section { display: grid; gap: var(--space-3); }
 .information-row { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .information-row:first-of-type { border-top: 0; }
-.information-list { display: grid; gap: var(--space-3); }
+.information-list, .information-list > .workbench-page-rows { display: grid; gap: var(--space-3); }
+#exportCenter > .information-record { margin-top: var(--space-3); }
 .information-record { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); overflow-wrap: anywhere; }
 .information-record p { margin: 0; }
 .information-link { width: fit-content; color: var(--accent); }

@@ -138,6 +138,15 @@ function reportLink(filename, label) {
   return link;
 }
 
+function appendReportingPages(target, items, renderRecord) {
+  if (!items.length) return;
+  const pages = infoNode('div', undefined, 'information-list');
+  target.append(pages);
+  renderWorkbenchPages(pages, items.length, (rows, start, end) => {
+    for (const item of items.slice(start, end)) rows.append(renderRecord(item));
+  });
+}
+
 function renderReportCenter() {
   const target = document.querySelector('#reportCenter');
   const reports = state.reporting?.reports || [];
@@ -151,15 +160,14 @@ function renderReportCenter() {
     target.append(infoEmpty('No existing Analysis reports', 'No known HTML report artifact is currently available.'));
     return;
   }
-  const list = infoNode('div', undefined, 'information-list');
-  reports.forEach((report) => {
+  appendReportingPages(target, reports, (report) => {
     const row = infoNode('article', undefined, 'information-record');
     row.append(infoNode('div', report.report_type, 'eyebrow'), infoNode('h3', report.filename), infoTime(report.modified_at, 'Modified time unavailable'), reportLink(report.filename, 'Open report'));
     const details = infoNode('details');
     details.append(infoNode('summary', 'Technical details'), infoNode('div', report.path, 'technical-id information-path'));
-    row.append(details); list.append(row);
+    row.append(details);
+    return row;
   });
-  target.append(list);
 }
 
 async function loadInvestigationReport(investigationId) {
@@ -204,11 +212,20 @@ function renderInvestigationReport() {
   ]));
   const assessment = infoNode('section', undefined, 'panel information-section');
   assessment.append(infoNode('h3', 'Analyst assessment'));
-  [...report.active_findings, ...report.historical_findings].forEach((finding) => {
-    const row = infoNode('div', undefined, 'information-row');
-    row.append(infoNode('strong', finding.title), infoNode('span', finding.finding_id + ' · ' + infoLabel(finding.status) + ' · ' + infoLabel(finding.confidence), 'muted'), infoNode('p', finding.conclusion));
-    assessment.append(row);
-  });
+  for (const [title, findings] of [
+    ['Active Findings', report.active_findings],
+    ['Historical Findings', report.historical_findings],
+  ]) {
+    if (!findings.length) continue;
+    const group = infoNode('details', undefined, 'summary-disclosure');
+    group.append(infoNode('summary', `${title} (${findings.length})`));
+    appendReportingPages(group, findings, (finding) => {
+      const row = infoNode('div', undefined, 'information-row');
+      row.append(infoNode('strong', finding.title), infoNode('span', finding.finding_id + ' · ' + infoLabel(finding.status) + ' · ' + infoLabel(finding.confidence), 'muted'), infoNode('p', finding.conclusion));
+      return row;
+    });
+    assessment.append(group);
+  }
   if (!report.active_findings.length && !report.historical_findings.length) assessment.append(infoEmpty('No Findings', 'No durable Findings are recorded for this Investigation.'));
   const facts = infoNode('section', undefined, 'panel information-section');
   facts.append(infoNode('h3', 'Reporting context'), infoFacts([
@@ -247,18 +264,18 @@ function renderExportCenter() {
   target.replaceChildren();
   const notice = infoNode('div', undefined, 'reporting-handoff-boundary');
   notice.append(infoNode('strong', 'Existing artifacts only'), infoNode('span', 'Reporting does not transform, regenerate, or create a second Investigation Handoff.'));
-  const list = infoNode('div', undefined, 'information-list');
-  state.reporting.exports.forEach((artifact) => {
+  target.append(notice);
+  appendReportingPages(target, state.reporting.exports, (artifact) => {
     const row = infoNode('div', undefined, 'information-record');
     row.append(infoNode('h3', artifact.filename), infoNode('span', artifact.available ? 'Available' : 'Unavailable', artifact.available ? 'state-ready' : 'state-unknown'));
     if (artifact.available) row.append(reportLink(artifact.filename, 'Open artifact'));
-    list.append(row);
+    return row;
   });
   const handoff = infoNode('div', undefined, 'information-record');
   handoff.append(infoNode('h3', 'Investigation Handoff'), infoNode('p', 'Open an Investigation to preview or export its authoritative structured Handoff.'));
   const button = infoNode('button', 'Open Investigations'); button.type = 'button'; button.addEventListener('click', () => setView('investigations'));
-  handoff.append(button); list.append(handoff);
-  target.append(notice, list);
+  handoff.append(button);
+  target.append(handoff);
 }
 
 function renderReportingWorkspace() {

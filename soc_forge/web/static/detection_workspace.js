@@ -253,9 +253,9 @@ function alertContextRows(alert) {
     .filter(([, value]) => value !== undefined && value !== null && value !== '');
 }
 
-function renderAttackMappingList(mappings, emptyText) {
+function renderAttackMappingList(mappings, emptyText, paged = false) {
   const list = detectionNode('div', null, 'attack-mapping-list');
-  mappings.forEach((mapping) => {
+  function renderMapping(mapping) {
     const row = detectionNode('div', null, 'attack-mapping-row');
     row.append(
       detectionNode('strong', mapping.tactic || 'Tactic not specified'),
@@ -263,9 +263,17 @@ function renderAttackMappingList(mappings, emptyText) {
     );
     if (mapping.count !== undefined) row.appendChild(detectionNode('span', `${mapping.count} alert${mapping.count === 1 ? '' : 's'}`, 'badge'));
     if (mapping.rule_ids) row.appendChild(detectionNode('span', `${mapping.rule_ids.length} rule${mapping.rule_ids.length === 1 ? '' : 's'}`, 'badge'));
-    list.appendChild(row);
-  });
-  if (!mappings.length) list.appendChild(detectionNode('p', emptyText, 'muted'));
+    return row;
+  }
+  if (!mappings.length) {
+    list.appendChild(detectionNode('p', emptyText, 'muted'));
+  } else if (paged) {
+    renderWorkbenchPages(list, mappings.length, (rows, start, end) => {
+      for (const mapping of mappings.slice(start, end)) rows.append(renderMapping(mapping));
+    });
+  } else {
+    list.append(...mappings.map(renderMapping));
+  }
   return list;
 }
 
@@ -475,10 +483,12 @@ function renderRuleDetail(rule, count) {
   detail.appendChild(detectionNode('h4', 'Contributing current alerts'));
   if (related.length) {
     const list = detectionNode('div', null, 'detection-compact-list');
-    related.slice(0, 10).forEach(({ alert, key }) => {
-      const row = detectionButton('', () => openDetectionAlert(key), 'detection-compact-row');
-      row.append(presentationTime(alert.timestamp, 'Unknown time'), detectionNode('strong', alert.title || rule.title));
-      list.appendChild(row);
+    renderWorkbenchPages(list, related.length, (rows, start, end) => {
+      for (const { alert, key } of related.slice(start, end)) {
+        const row = detectionButton('', () => openDetectionAlert(key), 'detection-compact-row');
+        row.append(presentationTime(alert.timestamp, 'Unknown time'), detectionNode('strong', alert.title || rule.title));
+        rows.appendChild(row);
+      }
     });
     detail.appendChild(list);
   } else detail.appendChild(detectionNode('p', 'This rule did not trigger in the current analysis.', 'muted'));
@@ -558,12 +568,12 @@ function renderDetectionAttack() {
     'Loaded rules', 'Detection Coverage',
     'What the enabled and disabled loaded rules are mapped to detect.',
   );
-  coverage.appendChild(renderAttackMappingList(coverageAttackMappings(), 'No loaded rules contain ATT&CK mappings.'));
+  coverage.appendChild(renderAttackMappingList(coverageAttackMappings(), 'No loaded rules contain ATT&CK mappings.', true));
   const observed = detectionSection(
     'Current analysis', 'Observed ATT&CK Activity',
     'Mappings present on machine-generated alerts; observation is not proof of attacker intent.',
   );
-  observed.appendChild(renderAttackMappingList(observedAttackMappings(), 'No ATT&CK activity was observed in current alerts.'));
+  observed.appendChild(renderAttackMappingList(observedAttackMappings(), 'No ATT&CK activity was observed in current alerts.', true));
   grid.append(coverage, observed);
   mount.appendChild(grid);
 }
