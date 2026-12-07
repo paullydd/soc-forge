@@ -1,5 +1,19 @@
 const workbenchPageSize = 15;
 const timelineRequests = new WeakMap();
+const latestWebRequests = new WeakMap();
+
+async function applyLatestWebRequest(scope, read, apply, isRelevant = () => true) {
+  const request = {};
+  latestWebRequests.set(scope, request);
+  const isCurrent = () => latestWebRequests.get(scope) === request && isRelevant();
+  try {
+    const payload = await read();
+    if (isCurrent()) apply(payload);
+  } catch (error) {
+    if (isCurrent()) throw error;
+  }
+}
+
 const queryWorkbench = { filters: {}, revision: null };
 const queryFilterFields = [
   ['start_time', 'Start time'], ['end_time', 'End time'],
@@ -35,6 +49,8 @@ function queryBase() {
 }
 
 async function queryGet(path) {
+  const current = state.activeInvestigation;
+  const warning = $('#workbenchStaleWarning');
   const response = await fetch(path, { cache: 'no-store' });
   const payload = await response.json();
   if (!response.ok) {
@@ -44,10 +60,9 @@ async function queryGet(path) {
     error.code = payload?.error?.code;
     throw error;
   }
-  queryWorkbench.revision = payload.revision;
-  const warning = $('#workbenchStaleWarning');
-  if (warning) {
-    warning.textContent = payload.revision !== state.activeInvestigation?.revision
+  if (state.activeInvestigation === current && warning?.isConnected) {
+    queryWorkbench.revision = payload.revision;
+    warning.textContent = payload.revision !== current?.revision
       ? 'Workbench data may be stale. Refresh to use the latest investigation revision.'
       : '';
   }
@@ -344,8 +359,13 @@ async function showQueryDecision(id, onBack = null, backLabel = 'Back to decisio
 
 async function browseQueryEntities(type = '') {
   const target = $('#workbenchPivotContent');
-  const payload = await queryGet(`${queryBase()}/entities${type ? `?type=${encodeURIComponent(type)}` : ''}`);
-  if (!target?.isConnected) return;
+  if (!target) return;
+  const path = `${queryBase()}/entities${type ? `?type=${encodeURIComponent(type)}` : ''}`;
+  await applyLatestWebRequest(target, () => queryGet(path),
+    (payload) => renderQueryEntities(target, payload, type), () => target.isConnected);
+}
+
+function renderQueryEntities(target, payload, type) {
   $('#returnToCaseRelationshipsButton').hidden = true;
   target.replaceChildren(queryNode('h4', '', 'Normalized Entities'));
   const select = queryNode('select');
@@ -374,14 +394,20 @@ async function browseQueryEntities(type = '') {
 
 async function openQueryPivot(entity, fromRelationships = false) {
   const target = $('#workbenchPivotContent');
+  if (!target) return;
   const root = `${queryBase()}/entities/${encodeURIComponent(entity.entity_id)}`;
   const categories = [
     ['events', 'Events'], ['alerts', 'Alerts'], ['cases', 'Cases'],
     ['evidence', 'Evidence'], ['hypotheses', 'Hypotheses'],
     ['related', 'Related Entities'], ['timeline', 'Timeline'],
   ];
-  const payloads = await Promise.all(categories.map(([name]) => queryGet(`${root}/${name}`)));
-  if (!target?.isConnected) return;
+  await applyLatestWebRequest(target,
+    () => Promise.all(categories.map(([name]) => queryGet(`${root}/${name}`))),
+    (payloads) => renderQueryPivot(target, entity, categories, payloads, fromRelationships),
+    () => target.isConnected);
+}
+
+function renderQueryPivot(target, entity, categories, payloads, fromRelationships) {
   const back = $('#returnToCaseRelationshipsButton');
   back.hidden = !fromRelationships;
   if (fromRelationships) {

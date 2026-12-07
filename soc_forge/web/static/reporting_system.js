@@ -170,12 +170,22 @@ function renderReportCenter() {
   });
 }
 
+const investigationReportRequests = {};
+
 async function loadInvestigationReport(investigationId) {
-  const response = await fetch('/api/reporting/investigations/' + encodeURIComponent(investigationId), { cache: 'no-store' });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || 'Unable to load Investigation Report');
-  state.investigationReport = payload;
-  renderInvestigationReport();
+  await applyLatestWebRequest(investigationReportRequests, async () => {
+    if (!investigationId) return null;
+    const response = await fetch('/api/reporting/investigations/' + encodeURIComponent(investigationId), { cache: 'no-store' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Unable to load Investigation Report');
+    return payload;
+  }, (payload) => {
+    const target = document.querySelector('#investigationReport');
+    const restoreFocus = target?.contains(document.activeElement) && document.activeElement.tagName === 'SELECT';
+    state.investigationReport = payload;
+    renderInvestigationReport();
+    if (restoreFocus) target.querySelector('select')?.focus();
+  });
 }
 
 function renderInvestigationReport() {
@@ -192,7 +202,7 @@ function renderInvestigationReport() {
     option.value = row.investigation_id; select.append(option);
   });
   select.addEventListener('change', () => {
-    if (select.value) loadInvestigationReport(select.value).catch(showReportingError);
+    loadInvestigationReport(select.value).catch(showReportingError);
   });
   label.append(select); toolbar.append(label);
   const boundary = infoNode('div', undefined, 'reporting-handoff-boundary');

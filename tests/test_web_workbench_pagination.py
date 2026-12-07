@@ -32,9 +32,11 @@ def run_browser_script(script, source="query_workbench.js"):
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is needed for the web behavior check")
+    sources = (source,) if isinstance(source, str) else source
+    javascript = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in sources)
     result = subprocess.run(
         [node, "-"],
-        input=(STATIC / source).read_text(encoding="utf-8") + DOM + script,
+        input=javascript + DOM + script,
         text=True,
         capture_output=True,
         timeout=10,
@@ -324,3 +326,59 @@ def test_conflict_refresh_applies_only_to_its_active_investigation(switch_worksp
   process.exitCode = 1;
 });
 """.replace("SWITCH_WORKSPACE", str(switch_workspace).lower()), source="investigations.js")
+
+
+def test_report_selection_ignores_late_success_and_can_be_cleared():
+    run_browser_script("""
+(async () => {
+  const state = global.state = {};
+  const requests = new Map();
+  const rendered = [];
+  global.fetch = (path) => new Promise((resolve) => requests.set(path.split('/').pop(), resolve));
+  document.querySelector = () => null;
+  renderInvestigationReport = () => rendered.push(state.investigationReport?.investigation_id ?? null);
+
+  const oldReport = loadInvestigationReport('OLD');
+  const newReport = loadInvestigationReport('NEW');
+  requests.get('NEW')({ ok: true, json: async () => ({ investigation_id: 'NEW' }) });
+  await newReport;
+  requests.get('OLD')({ ok: true, json: async () => ({ investigation_id: 'OLD' }) });
+  await oldReport;
+  assert.deepEqual(rendered, ['NEW']);
+
+  const pending = loadInvestigationReport('PENDING');
+  await loadInvestigationReport('');
+  requests.get('PENDING')({ ok: false, json: async () => ({ error: 'Superseded error' }) });
+  await pending;
+  assert.deepEqual(rendered, ['NEW', null]);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source=("query_workbench.js", "reporting_system.js"))
+
+
+def test_entity_search_ignores_a_superseded_error():
+    run_browser_script("""
+(async () => {
+  const state = global.state = {};
+  const requests = new Map();
+  const rendered = [];
+  global.fetch = (path) => new Promise((resolve) => {
+    const params = new URLSearchParams(path.split('?')[1]);
+    requests.set(params.get('value'), resolve);
+  });
+  renderAnalysisEntity = () => rendered.push(state.analysisEntityResult.query);
+
+  const older = searchAnalysisEntity('host', 'OLD');
+  const newer = searchAnalysisEntity('host', 'NEW');
+  requests.get('NEW')({ ok: true, json: async () => ({ query: 'NEW' }) });
+  await newer;
+  requests.get('OLD')({ ok: false, json: async () => ({ error: 'Superseded error' }) });
+  await older;
+  assert.deepEqual(rendered, ['NEW']);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source=("query_workbench.js", "security_analysis.js"))
