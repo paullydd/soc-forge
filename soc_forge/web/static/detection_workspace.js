@@ -137,9 +137,13 @@ function setDetectionTab(tab) {
 }
 
 function bindDetectionWorkspace() {
+  document.querySelector('#detectionBackButton').addEventListener('click', returnFromDetectionDrilldown);
   document.querySelectorAll('[data-detection-tab]').forEach((button) => {
     button.id = 'detection-tab-' + button.dataset.detectionTab;
-    button.addEventListener('click', () => setDetectionTab(button.dataset.detectionTab));
+    button.addEventListener('click', () => {
+      resetDetectionDrilldowns();
+      setDetectionTab(button.dataset.detectionTab);
+    });
     button.addEventListener('keydown', (event) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       const tabs = [...document.querySelectorAll('[data-detection-tab]')];
@@ -149,19 +153,76 @@ function bindDetectionWorkspace() {
           : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
       event.preventDefault();
       tabs[target].focus();
+      resetDetectionDrilldowns();
       setDetectionTab(tabs[target].dataset.detectionTab);
     });
   });
 }
 
-function openDetectionAlert(key) {
-  setDetectionTab('alerts');
-  renderDetectionAlerts(key);
+const detectionDrilldowns = [];
+
+function updateDetectionBackButton() {
+  const button = document.querySelector('#detectionBackButton');
+  const entry = detectionDrilldowns.at(-1);
+  const labels = { overview: 'Detection overview', alerts: 'alerts', rules: 'rules' };
+  button.hidden = !entry;
+  if (entry) {
+    button.textContent = 'Back to ' + (entry.view === 'detection'
+      ? labels[entry.tab] || 'Detection'
+      : 'Command Center');
+  }
 }
 
-function openDetectionRule(ruleId) {
-  setDetectionTab('rules');
-  renderDetectionRules(ruleId);
+function resetDetectionDrilldowns(restore = true) {
+  for (const entry of detectionDrilldowns.splice(0).reverse()) {
+    if (restore) entry.restore();
+  }
+  updateDetectionBackButton();
+}
+
+function returnFromDetectionDrilldown() {
+  const entry = detectionDrilldowns.pop();
+  if (!entry) return;
+  entry.restore();
+  setView(entry.view);
+  setDetectionTab(entry.tab);
+  updateDetectionBackButton();
+  if (entry.trigger?.isConnected) entry.trigger.focus();
+  else document.querySelector(`#detection-tab-${entry.tab}`)?.focus();
+}
+
+function openDetectionRecord(tab, key, trigger) {
+  if (state.view !== 'detection') resetDetectionDrilldowns();
+  const alerts = tab === 'alerts';
+  const mount = document.querySelector(alerts ? '#detectionAlerts' : '#detectionRules');
+  const keys = alerts
+    ? ['activeDetectionAlertId', 'detectionAlertPage', 'detectionSeverity']
+    : ['activeDetectionRuleId', 'detectionRulePage', 'detectionRuleFilter'];
+  const values = keys.map((name) => state[name]);
+  const previous = Array.from(mount.childNodes);
+  detectionDrilldowns.push({
+    view: state.view,
+    tab: state.detectionTab,
+    trigger,
+    restore() {
+      keys.forEach((name, index) => { state[name] = values[index]; });
+      mount.replaceChildren(...previous);
+    },
+  });
+  setView('detection');
+  setDetectionTab(tab);
+  if (alerts) renderDetectionAlerts(key);
+  else renderDetectionRules(key);
+  updateDetectionBackButton();
+  document.querySelector('#detectionBackButton').focus();
+}
+
+function openDetectionAlert(key, trigger) {
+  openDetectionRecord('alerts', key, trigger);
+}
+
+function openDetectionRule(ruleId, trigger) {
+  openDetectionRecord('rules', ruleId, trigger);
 }
 
 function renderDetectionOverview() {
@@ -192,7 +253,7 @@ function renderDetectionOverview() {
   const priorityList = detectionNode('div', null, 'detection-record-list');
   const indexed = alerts.map((alert, index) => ({ alert, key: detectionAlertKey(alert, index) }));
   indexed.slice(0, 6).forEach(({ alert, key }) => {
-    const row = detectionButton('', () => openDetectionAlert(key), 'detection-record');
+    const row = detectionButton('', (event) => openDetectionAlert(key, event.currentTarget), 'detection-record');
     row.setAttribute('aria-label', `Open ${alert.severity || 'unknown'} alert ${alert.title || alert.rule_id || ''}`);
     const head = detectionNode('div', null, 'detection-record-head');
     head.append(detectionBadge(alert.severity), detectionNode('span', alert.rule_id || 'Unknown rule', 'technical-id'));
@@ -215,7 +276,7 @@ function renderDetectionOverview() {
     .forEach(([ruleId, count]) => {
       const ruleAvailable = rules.some((rule) => rule.rule_id === ruleId);
       const row = ruleAvailable
-        ? detectionButton('', () => openDetectionRule(ruleId), 'detection-compact-row')
+        ? detectionButton('', (event) => openDetectionRule(ruleId, event.currentTarget), 'detection-compact-row')
         : detectionNode('div', null, 'detection-compact-row');
       row.append(
         detectionNode('span', ruleId, 'technical-id'),
@@ -362,7 +423,7 @@ function renderAlertDetail(alert) {
   } else disclosure.appendChild(detectionNode('p', 'No supporting metadata was projected.', 'muted'));
   detail.appendChild(disclosure);
   if (detectionRules().some((rule) => rule.rule_id === alert.rule_id)) {
-    detail.appendChild(detectionButton('Open Rule Explainability', () => openDetectionRule(alert.rule_id), 'primary-button'));
+    detail.appendChild(detectionButton('Open Rule Explainability', (event) => openDetectionRule(alert.rule_id, event.currentTarget), 'primary-button'));
   }
   return detail;
 }
@@ -393,10 +454,13 @@ function renderDetectionAlerts(preferredKey = null) {
   mount.appendChild(toolbar);
 
   const all = detectionAlerts().map((alert, index) => ({ alert, key: detectionAlertKey(alert, index) }));
-  const rows = all.filter(({ alert }) => (
+  const matchesFilters = ({ alert }) =>
     (state.detectionSeverity === 'all' || detectionSeverity(alert.severity) === state.detectionSeverity)
-    && matchesSearch(alert)
-  ));
+    && matchesSearch(alert);
+  const rows = all.filter((item) => item.key === preferredKey || matchesFilters(item));
+  if (rows.some((item) => item.key === preferredKey && !matchesFilters(item))) {
+    mount.append(detectionNode('p', 'The linked alert is included outside the current filters.', 'muted'));
+  }
   renderDetectionBrowser(mount, rows, {
     preferredKey,
     selectionKey: 'activeDetectionAlertId',
@@ -508,7 +572,7 @@ function renderRuleDetail(rule, count) {
     const list = detectionNode('div', null, 'detection-compact-list');
     renderWorkbenchPages(list, related.length, (rows, start, end) => {
       for (const { alert, key } of related.slice(start, end)) {
-        const row = detectionButton('', () => openDetectionAlert(key), 'detection-compact-row');
+        const row = detectionButton('', (event) => openDetectionAlert(key, event.currentTarget), 'detection-compact-row');
         row.append(presentationTime(alert.timestamp, 'Unknown time'), detectionNode('strong', alert.title || rule.title));
         rows.appendChild(row);
       }
@@ -547,7 +611,7 @@ function renderDetectionRules(preferredKey = null) {
   toolbar.append(heading, filter);
   mount.appendChild(toolbar);
 
-  const rules = detectionRules().filter((rule) => {
+  function matchesFilters(rule) {
     const filterValue = state.detectionRuleFilter;
     const triggered = counts.has(rule.rule_id);
     const filterMatch = filterValue === 'all'
@@ -555,7 +619,11 @@ function renderDetectionRules(preferredKey = null) {
       || (filterValue === 'not_triggered' && !triggered)
       || detectionSeverity(rule.severity) === filterValue;
     return filterMatch && matchesSearch(rule);
-  });
+  }
+  const rules = detectionRules().filter((rule) => rule.rule_id === preferredKey || matchesFilters(rule));
+  if (rules.some((rule) => rule.rule_id === preferredKey && !matchesFilters(rule))) {
+    mount.append(detectionNode('p', 'The linked rule is included outside the current filters.', 'muted'));
+  }
   renderDetectionBrowser(mount, rules.map((rule) => ({ key: rule.rule_id, rule })), {
     preferredKey,
     selectionKey: 'activeDetectionRuleId',
@@ -641,6 +709,7 @@ function renderDetectionHealth() {
 
 function renderDetectionWorkspace() {
   if (!state.workspace) return;
+  resetDetectionDrilldowns(false);
   const status = document.querySelector('#detectionAnalysisStatus');
   if (status) {
     const hasAnalysis = detectionAlerts().length > 0 || detectionArray(state.workspace?.cases).length > 0;

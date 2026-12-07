@@ -142,3 +142,63 @@ def test_investigation_drilldown_focuses_destination_and_restores_trigger():
   process.exitCode = 1;
 });
 """, source="investigations.js")
+
+
+def test_detection_drilldowns_restore_nested_alert_and_rule_context():
+    run_browser_script("""
+const state = {
+  view: 'overview', detectionTab: 'overview',
+  activeDetectionAlertId: 'previous-alert', detectionAlertPage: 2, detectionSeverity: 'high',
+  activeDetectionRuleId: 'previous-rule', detectionRulePage: 1, detectionRuleFilter: 'triggered',
+};
+function setView(view) { state.view = view; }
+const mounts = Object.fromEntries(
+  ['#detectionAlerts', '#detectionRules', '#detectionBackButton'].map((id) => [id, new Element('div')]),
+);
+const alerts = mounts['#detectionAlerts'];
+const rules = mounts['#detectionRules'];
+const back = mounts['#detectionBackButton'];
+Object.defineProperty(alerts, 'childNodes', { get: () => alerts.children });
+Object.defineProperty(rules, 'childNodes', { get: () => rules.children });
+document.querySelector = (selector) => mounts[selector];
+document.querySelectorAll = () => [];
+const commandLink = Object.assign(new Element('button'), { isConnected: true });
+const ruleLink = Object.assign(new Element('button'), { isConnected: true });
+const previousAlerts = new Element('article');
+const previousRules = new Element('article');
+alerts.append(previousAlerts);
+rules.append(previousRules);
+
+renderDetectionAlerts = (key) => {
+  state.activeDetectionAlertId = key;
+  state.detectionAlertPage = 0;
+  alerts.replaceChildren(ruleLink);
+};
+renderDetectionRules = (key) => {
+  state.activeDetectionRuleId = key;
+  state.detectionRulePage = 0;
+  rules.replaceChildren(new Element('article'));
+};
+
+openDetectionAlert('linked-alert', commandLink);
+assert.equal(state.detectionTab, 'alerts');
+assert.equal(back.textContent, 'Back to Command Center');
+openDetectionRule('linked-rule', ruleLink);
+assert.equal(state.detectionTab, 'rules');
+assert.equal(back.textContent, 'Back to alerts');
+
+returnFromDetectionDrilldown();
+assert.equal(state.detectionTab, 'alerts');
+assert.equal(state.activeDetectionRuleId, 'previous-rule');
+assert.equal(state.detectionRulePage, 1);
+assert.equal(rules.children[0], previousRules);
+assert.equal(document.activeElement, ruleLink);
+
+returnFromDetectionDrilldown();
+assert.equal(state.view, 'overview');
+assert.equal(state.activeDetectionAlertId, 'previous-alert');
+assert.equal(state.detectionAlertPage, 2);
+assert.equal(alerts.children[0], previousAlerts);
+assert.equal(document.activeElement, commandLink);
+assert.equal(back.hidden, true);
+""", source="detection_workspace.js")

@@ -415,6 +415,7 @@ function advanceGuidedDemo() {
 function setView(view) {
   const target = $(`#${view}View`);
   if (!target || !viewMetadata[view]) return;
+  if (state.view === 'detection' && view !== 'detection') resetDetectionDrilldowns();
   state.view = view;
   document.querySelectorAll('.nav-tab').forEach((button) => {
     const active = button.dataset.view === view;
