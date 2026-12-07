@@ -39,6 +39,15 @@ function summarySection(title, attribution) {
   return section;
 }
 
+function summaryDisclosure(title, count, attribution) {
+  const section = summaryNode('details', null, 'summary-group summary-disclosure');
+  const label = count === null ? title : `${title} (${count})`;
+  const toggle = summaryNode('summary', label);
+  if (attribution) toggle.append(summaryNode('span', attribution, 'badge'));
+  section.append(toggle);
+  return section;
+}
+
 function summaryMetric(label, value, priority = 'secondary') {
   const item = summaryNode('div', null, `summary-metric summary-metric-${priority}`);
   item.appendChild(summaryNode('span', label, 'summary-metric-label'));
@@ -79,10 +88,12 @@ function renderInvestigationSummary(summary) {
   lifecycle.appendChild(summaryMetric('Actions in progress', summary.response_action_counts.in_progress));
   lifecycle.appendChild(summaryMetric('Completed actions', summary.response_action_counts.completed));
   lifecycle.appendChild(summaryMetric('Dismissed actions', summary.response_action_counts.dismissed));
-  mount.appendChild(lifecycle);
+  const lifecycleDetails = summaryDisclosure('Lifecycle counts', null);
+  lifecycleDetails.appendChild(lifecycle);
+  mount.appendChild(lifecycleDetails);
 
   if (summary.mode === 'full' && summary.findings.length) {
-    const findings = summarySection('Machine Context', 'Machine-derived');
+    const findings = summaryDisclosure('Machine Context', summary.findings.length, 'Machine-derived');
     summary.findings.forEach((finding) => {
       const record = summaryNode('article', null, 'workspace-record');
       record.appendChild(summaryNode('strong', `${finding.case_id}: ${finding.title}`));
@@ -95,7 +106,7 @@ function renderInvestigationSummary(summary) {
     mount.appendChild(findings);
   }
 
-  const evidence = summarySection('Selected Evidence', 'Analyst-selected');
+  const evidence = summaryDisclosure('Selected Evidence', summary.evidence.length, 'Analyst-selected');
   if (!summary.evidence.length) evidence.appendChild(summaryNode('p', 'No evidence selected.'));
   summary.evidence.forEach((item) => {
     const record = summaryNode('article', null, 'workspace-record');
@@ -108,7 +119,9 @@ function renderInvestigationSummary(summary) {
   });
   mount.appendChild(evidence);
 
-  const reasoning = summarySection('Hypotheses and Decisions', 'Analyst-authored');
+  const reasoning = summaryDisclosure(
+    'Hypotheses and Decisions', summary.hypotheses.length + summary.decisions.length, 'Analyst-authored',
+  );
   if (!summary.hypotheses.length && !summary.decisions.length) reasoning.appendChild(summaryNode('p', 'No hypotheses or decisions recorded.'));
   summary.hypotheses.forEach((item) => {
     const record = summaryNode('article', null, 'workspace-record');
@@ -127,7 +140,7 @@ function renderInvestigationSummary(summary) {
   });
   mount.appendChild(reasoning);
 
-  const analystFindings = summarySection('Analyst Findings', 'Analyst-authored');
+  const analystFindings = summaryDisclosure('Analyst Findings', summary.analyst_findings.length, 'Analyst-authored');
   analystFindings.appendChild(summaryNode('p', 'Findings are analyst-authored conclusions. Confidence reflects analyst assessment, not machine certainty.'));
   if (!summary.analyst_findings.length) {
     analystFindings.appendChild(summaryNode('p', 'No analyst-authored findings.'));
@@ -147,24 +160,24 @@ function renderInvestigationSummary(summary) {
         `finding-lifecycle-badge finding-lifecycle-${item.lifecycle_state}`
       ));
       record.appendChild(heading);
-    record.appendChild(summaryNode('span', item.status, 'badge'));
-    record.appendChild(summaryNode('p', `Analyst confidence: ${item.confidence}`));
-    record.appendChild(summaryNode('p', item.conclusion));
-    record.appendChild(summaryNode('p', `Basis: ${item.evidence_count} evidence, ${item.hypothesis_count} hypotheses, ${item.decision_count} decisions`));
-    if (item.attack_tactics.length || item.attack_techniques.length) {
-      record.appendChild(summaryNode('p', `ATT&CK: ${item.attack_tactics.concat(item.attack_techniques).join(', ')}`));
-    }
-    item.limitations.forEach((value) => record.appendChild(summaryNode('p', `Limitation: ${value}`)));
-    record.appendChild(summaryButton('Open Finding', () => {
-      setInvestigationTab('findings');
-      return openFinding(item.finding_id);
-    }));
+      record.appendChild(summaryNode('span', item.status, 'badge'));
+      record.appendChild(summaryNode('p', `Analyst confidence: ${item.confidence}`));
+      record.appendChild(summaryNode('p', item.conclusion));
+      record.appendChild(summaryNode('p', `Basis: ${item.evidence_count} evidence, ${item.hypothesis_count} hypotheses, ${item.decision_count} decisions`));
+      if (item.attack_tactics.length || item.attack_techniques.length) {
+        record.appendChild(summaryNode('p', `ATT&CK: ${item.attack_tactics.concat(item.attack_techniques).join(', ')}`));
+      }
+      item.limitations.forEach((value) => record.appendChild(summaryNode('p', `Limitation: ${value}`)));
+      record.appendChild(summaryButton('Open Finding', () => {
+        setInvestigationTab('findings');
+        return openFinding(item.finding_id);
+      }));
       analystFindings.appendChild(record);
     });
   });
   mount.appendChild(analystFindings);
 
-  const responseActions = summarySection('Response Actions', 'Analyst-controlled');
+  const responseActions = summaryDisclosure('Response Actions', summary.response_actions.length, 'Analyst-controlled');
   responseActions.appendChild(summaryNode('p', 'Response Actions record analyst-controlled work and do not represent executed remediation.'));
   if (!summary.response_actions.length) responseActions.appendChild(summaryNode('p', 'No analyst-controlled Response Actions.'));
   summary.response_actions.forEach((item) => {
@@ -183,8 +196,14 @@ function renderInvestigationSummary(summary) {
   const timeline = summarySection('Timeline', 'Machine and analyst context');
   if (summary.timeline) {
     timeline.appendChild(summaryNode('p', `${summary.timeline.timed_entry_count} timed and ${summary.timeline.untimed_entry_count} untimed entries.`));
-    summary.timeline.milestones.forEach((item) => timeline.appendChild(summaryNode('p', `${item.timestamp} | ${item.title}`)));
     timeline.appendChild(summaryButton('Open timeline', openSummaryTimeline));
+    if (summary.timeline.milestones.length) {
+      const milestones = summaryDisclosure('Timeline milestones', summary.timeline.milestones.length);
+      summary.timeline.milestones.forEach((item) => {
+        milestones.appendChild(summaryNode('p', `${item.timestamp} | ${item.title}`));
+      });
+      timeline.appendChild(milestones);
+    }
   } else {
     timeline.appendChild(summaryNode('p', 'Timeline requires the matching source analysis.'));
   }

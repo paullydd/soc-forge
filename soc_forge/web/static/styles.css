@@ -215,6 +215,9 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 .investigation-summary-section { margin: 18px 0; }
 .summary-group { border-top: 1px solid var(--line); padding-top: 12px; }
 .summary-group .panel-head { margin-bottom: 8px; }
+.summary-disclosure > summary { cursor: pointer; font-weight: 700; }
+.summary-disclosure > summary .badge { margin-inline-start: var(--space-2); }
+.summary-disclosure[open] > summary { margin-bottom: var(--space-2); }
 .summary-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .summary-metric { border: 1px solid var(--line); background: #12181f; border-radius: 6px; padding: 10px; display: grid; gap: 4px; }
 .summary-metric-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
