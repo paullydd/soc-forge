@@ -838,97 +838,96 @@ function showEvidenceError(error) {
   }
 }
 
-async function browseEvidence() {
-  const query = encodeURIComponent(state.evidenceFilter || 'all');
-  const payload = await evidenceGet(
-    `${activeEvidenceBase()}/candidates?type=${query}`,
-  );
-  state.evidenceCandidates = asArray(payload.candidates);
-  const status = $('#evidenceStatus');
-  if (status) {
-    status.textContent = state.evidenceCandidates.length
-      ? `${state.evidenceCandidates.length} case-scoped candidates`
-      : 'No evidence candidates match this filter.';
-  }
-  renderEvidenceCandidates();
-}
+const evidenceWorkspaceRequests = new WeakMap();
 
-function renderEvidenceCandidates() {
+async function browseEvidence() {
   const target = $('#evidenceWorkspace');
   if (!target) return;
-  target.replaceChildren();
-  state.evidenceCandidates.forEach((candidate) => {
-    const row = evidenceElement('article', 'workspace-record evidence-candidate');
-    const head = evidenceElement('div', 'record-head');
-    head.append(
-      evidenceElement('span', 'pill', candidate.evidence_type),
-      evidenceElement('strong', '', candidate.title),
-      evidenceElement('span', 'mono muted', candidate.timestamp || 'Unknown'),
-    );
-    row.append(head);
-    const facts = evidenceElement('div', 'evidence-facts');
-    [
-      ['Source', candidate.source_id],
-      ['Cases', asArray(candidate.case_ids).join(', ') || 'None'],
-      ['Rule', candidate.rule_id || 'None'],
-    ].forEach(([label, value]) => {
-      const fact = evidenceElement('span', 'mono');
-      fact.append(
-        evidenceElement('b', '', `${label}: `),
-        document.createTextNode(String(value)),
-      );
-      facts.append(fact);
-    });
-    row.append(facts);
-    if (asArray(candidate.sensitive_fields).length) {
-      row.append(evidenceElement(
-        'div',
-        'evidence-warning',
-        `Sensitive fields: ${candidate.sensitive_fields.join(', ')}`,
-      ));
+  const query = encodeURIComponent(state.evidenceFilter || 'all');
+  const request = evidenceGet(`${activeEvidenceBase()}/candidates?type=${query}`);
+  evidenceWorkspaceRequests.set(target, request);
+  const payload = await request;
+  if (!target.isConnected || evidenceWorkspaceRequests.get(target) !== request) return;
+
+  const candidates = asArray(payload.candidates);
+  state.evidenceCandidates = candidates;
+  const status = $('#evidenceStatus');
+  status.textContent = candidates.length
+    ? `${candidates.length} case-scoped candidates`
+    : 'No evidence candidates match this filter.';
+  if (!candidates.length) {
+    target.replaceChildren();
+    return;
+  }
+  renderWorkbenchPages(target, candidates.length, (rows, start, end, restore) => {
+    for (const candidate of candidates.slice(start, end)) {
+      rows.append(renderEvidenceCandidate(candidate, restore));
     }
-    if (candidate.limitation_reason) {
-      row.append(evidenceElement(
-        'div', 'evidence-limitation', candidate.limitation_reason,
-      ));
-    }
-    const actions = evidenceElement('div', 'record-actions');
-    const inspect = evidenceElement('button', '', 'Inspect');
-    inspect.type = 'button';
-    inspect.addEventListener('click', () => {
-      inspectEvidence(candidate.evidence_id, false).catch(showEvidenceError);
-    });
-    const select = evidenceElement('button', '', 'Select');
-    select.type = 'button';
-    select.disabled = !candidate.selectable;
-    select.addEventListener('click', () => {
-      selectEvidence(candidate).catch(showEvidenceError);
-    });
-    actions.append(inspect, select);
-    row.append(actions);
-    target.append(row);
   });
+}
+
+function renderEvidenceCandidate(candidate, restore) {
+  const row = evidenceElement('article', 'workspace-record evidence-candidate');
+  const head = evidenceElement('div', 'record-head');
+  head.append(
+    evidenceElement('span', 'pill', candidate.evidence_type),
+    evidenceElement('strong', '', candidate.title),
+    evidenceElement('span', 'mono muted', candidate.timestamp || 'Unknown'),
+  );
+  row.append(head);
+  if (asArray(candidate.sensitive_fields).length) {
+    row.append(evidenceElement('div', 'evidence-warning', 'Sensitive fields present'));
+  }
+  const actions = evidenceElement('div', 'record-actions');
+  const inspect = evidenceElement('button', '', 'Inspect');
+  inspect.type = 'button';
+  inspect.addEventListener('click', () => {
+    inspectEvidence(candidate.evidence_id, false, '#evidenceWorkspace', () => restore(inspect))
+      .catch(showEvidenceError);
+  });
+  const select = evidenceElement('button', '', 'Select');
+  select.type = 'button';
+  select.disabled = !candidate.selectable;
+  select.addEventListener('click', () => {
+    selectEvidence(candidate).catch(showEvidenceError);
+  });
+  actions.append(inspect, select);
+  row.append(actions);
+  return row;
 }
 
 async function inspectEvidence(
   evidenceId,
   includeSensitive,
   targetSelector = '#evidenceWorkspace',
+  onBack = null,
 ) {
   if (!/^evidence-[a-f0-9]+$/.test(evidenceId)) {
     throw new Error('Invalid evidence identifier');
   }
+  const target = $(targetSelector);
+  if (!target) return;
   const suffix = includeSensitive ? '?include_sensitive=true' : '';
-  const payload = await evidenceGet(
+  const request = evidenceGet(
     `${activeEvidenceBase()}/candidates/${encodeURIComponent(evidenceId)}${suffix}`,
   );
-  renderEvidenceDetails(payload, targetSelector);
+  evidenceWorkspaceRequests.set(target, request);
+  const payload = await request;
+  if (!target.isConnected || evidenceWorkspaceRequests.get(target) !== request) return;
+  renderEvidenceDetails(payload, targetSelector, onBack);
 }
 
-function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace') {
+function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace', onBack = null) {
   const target = $(targetSelector);
   if (!target) return;
   target.replaceChildren();
+  if (onBack) {
+    const back = evidenceElement('button', '', 'Back to candidates');
+    back.type = 'button';
+    back.addEventListener('click', onBack);
+    target.append(back);
+    back.focus();
+  }
   const candidate = payload.candidate;
   const panel = evidenceElement('article', 'workspace-record evidence-detail');
   panel.append(
@@ -995,6 +994,7 @@ function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace') {
         candidate.evidence_id,
         !payload.sensitive_values_included,
         targetSelector,
+        onBack,
       ).catch(
         ['#workbenchContent', '#workbenchPivotContent'].includes(targetSelector) ? showQueryError : showEvidenceError,
       );
