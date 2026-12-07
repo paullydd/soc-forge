@@ -498,3 +498,49 @@ def test_inline_analyst_form_keeps_values_after_failed_save_and_refocuses_trigge
   process.exitCode = 1;
 });
 """, source="investigations.js")
+
+
+def test_inline_reasoning_decision_keeps_reference_choices_optional():
+    run_browser_script("""
+(async () => {
+  global.asArray = (value) => Array.isArray(value) ? value : [];
+  global.state = {
+    activeInvestigation: { investigation: { hypotheses: [{ hypothesis_id: 'HYP-001' }] } },
+    evidenceSelections: { analyst_selections: [{ reference_id: 'evidence-001' }] },
+  };
+  let fields;
+  let submit;
+  const requests = [];
+  showReasoningForm = (_, title, formFields, save) => {
+    assert.equal(title, 'Record decision');
+    fields = formFields;
+    submit = save;
+  };
+  saveReasoning = async (method, path, payload) => requests.push({ method, path, payload });
+
+  recordWebDecision(new Element('button'));
+  const type = fields.find((field) => field.name === 'decision_type');
+  assert.deepEqual(type.options.map(([key]) => key), [
+    'escalation', 'containment_recommendation', 'closure_rationale', 'investigative_conclusion',
+  ]);
+  const links = fields.slice(-2);
+  assert.equal(links.every((field) => field.optional && field.options[0][0] === ''), true);
+  const decision = {
+    decision_id: 'DEC-001', decision_type: 'escalation',
+    rationale: 'Reviewed the context', author: 'Analyst',
+  };
+  await submit({ ...decision, hypothesis_id: '', evidence_id: '' });
+  await submit({ ...decision, hypothesis_id: 'HYP-001', evidence_id: 'evidence-001' });
+  assert.deepEqual(requests, [
+    { method: 'POST', path: '/reasoning/decisions', payload: {
+      ...decision, hypothesis_ids: [], evidence_reference_ids: [],
+    } },
+    { method: 'POST', path: '/reasoning/decisions', payload: {
+      ...decision, hypothesis_ids: ['HYP-001'], evidence_reference_ids: ['evidence-001'],
+    } },
+  ]);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source="investigations.js")

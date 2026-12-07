@@ -777,11 +777,12 @@ def test_reasoning_ui_source_contract_uses_safe_dom_and_controlled_vocabulary():
     assert "encodeURIComponent(hypothesis.hypothesis_id)" in source
     assert "origin === 'analyst_selection'" in source
     assert "item.classification === classification" in source
-    assert "state.reasoningDraft" in source
+    assert "showAnalystForm($('#reasoningEditForm')" in source
+    assert "function reasoningReferenceField(" in source
     assert "refreshInvestigationAfterConflict" in source
     assert "payload.latest" not in source
     assert "localStorage" not in source
-    general_form = source.split("async function recordWebDecision()", 1)[1]
+    general_form = source.split("function recordWebDecision(trigger)", 1)[1]
     general_form = general_form.split("function bindReasoningActions()", 1)[0]
     assert "hypothesis_assessment" not in general_form
 

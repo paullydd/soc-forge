@@ -32,7 +32,6 @@ const state = {
   systemWorkspace: null,
   systemTab: "status",
   reasoningSummary: null,
-  reasoningDraft: null,
   activeCaseId: null,
   investigationDetailOpen: false,
   investigationPage: 0,
