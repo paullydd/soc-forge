@@ -1,7 +1,7 @@
 const workbenchPageSize = 15;
 const latestWebRequests = new WeakMap();
 
-async function loadWebPanel(scope, target, status, loadingMessage, read, apply) {
+async function loadWebPanel(scope, target, status, loadingMessage, read, apply, { propagateError = false } = {}) {
   const previous = latestWebRequests.get(scope);
   if (previous?.status && previous.status !== status) previous.status.textContent = '';
   const request = { status };
@@ -11,16 +11,29 @@ async function loadWebPanel(scope, target, status, loadingMessage, read, apply) 
   if (status) status.textContent = loadingMessage;
   try {
     const payload = await read();
-    if (!isCurrent()) return;
-    apply(payload);
+    if (!isCurrent()) return false;
     if (status) status.textContent = '';
+    apply(payload);
+    return true;
   } catch (error) {
-    if (!isCurrent()) return;
-    if (!status) throw error;
-    status.textContent = error.message;
+    if (!isCurrent()) return false;
+    if (status) status.textContent = error.message;
+    if (!status || propagateError) throw error;
+    return false;
   } finally {
-    if (isCurrent()) target?.setAttribute('aria-busy', 'false');
+    if (isCurrent()) {
+      latestWebRequests.delete(scope);
+      target?.setAttribute('aria-busy', 'false');
+    }
   }
+}
+
+function cancelWebPanelRequest(target) {
+  const pending = latestWebRequests.get(target);
+  if (!pending) return;
+  latestWebRequests.delete(target);
+  target.setAttribute('aria-busy', 'false');
+  if (pending.status) pending.status.textContent = '';
 }
 
 const queryWorkbench = { filters: {}, revision: null };

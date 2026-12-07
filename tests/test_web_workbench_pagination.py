@@ -424,3 +424,29 @@ def test_web_panel_keeps_latest_loading_and_error_feedback_local():
   process.exitCode = 1;
 });
 """)
+
+
+def test_replacing_a_pending_panel_with_a_form_cancels_its_result():
+    run_browser_script("""
+(async () => {
+  const target = Object.assign(new Element('div'), { isConnected: true });
+  const status = new Element('div');
+  const form = new Element('form');
+  let finish;
+  const pending = loadWebPanel(target, target, status, 'Loading records…',
+    () => new Promise((resolve) => { finish = resolve; }),
+    () => assert.fail('Late results must not replace the form'));
+
+  cancelWebPanelRequest(target);
+  target.replaceChildren(form);
+  assert.equal(target['aria-busy'], 'false');
+  assert.equal(status.textContent, '');
+
+  finish({});
+  assert.equal(await pending, false);
+  assert.deepEqual(target.children, [form]);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""")

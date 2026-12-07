@@ -49,8 +49,8 @@ function operationsTypeLabel(item) {
 async function openOperationsSource(item, trigger) {
   const isAction = item.item_type === 'response_action';
   await openInvestigationFromView(item.investigation_id, trigger, isAction ? 'response' : 'findings', async () => {
-    if (isAction) await openResponseAction(item.source_id);
-    else await openFinding(item.source_id, item.investigation_id);
+    if (isAction) return await openResponseAction(item.source_id);
+    return openFinding(item.source_id, item.investigation_id);
   });
 }
 

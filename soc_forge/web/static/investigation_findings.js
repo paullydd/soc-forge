@@ -93,9 +93,16 @@ function renderFindingListCard(finding, restore) {
 
 async function listFindings() {
   const target = document.querySelector('#findingWorkspace');
-  await loadFindings();
-  if (!target?.isConnected) return;
-  const findings = state.findings.findings;
+  if (!target) return;
+  return loadWebPanel(target, target, $('#findingStatus'), 'Loading findings…',
+    () => investigationRequest('GET', findingBase()), (payload) => {
+      state.findings = payload;
+      renderFindingCounts(payload.counts);
+      renderFindingList(target, payload.findings);
+    });
+}
+
+function renderFindingList(target, findings) {
   const active = findings.filter((item) => item.lifecycle_state === 'active');
   const historical = findings.filter((item) => item.lifecycle_state === 'superseded');
   const controls = findingNode('div', null, 'workspace-actions');
@@ -164,6 +171,7 @@ function findingSelect(form, label, name, values, selected) {
 
 function renderFindingForm(existing) {
   const target = document.querySelector('#findingWorkspace');
+  cancelWebPanelRequest(target);
   target.replaceChildren();
   const form = findingNode('form', null, 'finding-form');
   const investigation = state.activeInvestigation.investigation;
@@ -224,6 +232,7 @@ function renderFindingForm(existing) {
 
 function renderSupersedeFindingForm(finding) {
   const target = document.querySelector('#findingWorkspace');
+  cancelWebPanelRequest(target);
   target.replaceChildren();
   const form = findingNode('form', null, 'finding-form');
   const replacement = findingSelect(form, 'Replacement Finding', 'replacement_finding_id', state.findings.findings.filter((item) => item.lifecycle_state === 'active' && item.finding_id !== finding.finding_id).map((item) => item.finding_id), '');
@@ -255,10 +264,13 @@ function renderSupersedeFindingForm(finding) {
 
 async function openFinding(findingId, investigationId = null, onBack = null, backLabel = 'Back to findings') {
   const target = document.querySelector('#findingWorkspace');
-  const payload = await investigationRequest(
-    'GET', `${findingBase(investigationId)}/${encodeURIComponent(findingId)}`,
-  );
-  if (!target?.isConnected) return;
+  if (!target) return false;
+  return loadWebPanel(target, target, $('#findingStatus'), 'Loading finding…',
+    () => investigationRequest('GET', `${findingBase(investigationId)}/${encodeURIComponent(findingId)}`),
+    (payload) => renderFindingDetail(target, payload, onBack, backLabel), { propagateError: true });
+}
+
+function renderFindingDetail(target, payload, onBack, backLabel) {
   const finding = payload.finding;
   target.replaceChildren();
   if (onBack) {

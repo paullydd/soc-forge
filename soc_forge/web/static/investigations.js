@@ -117,7 +117,7 @@ async function openInvestigationFromView(investigationId, trigger, tab = 'summar
   const request = investigationOpenRequest;
   if (!await pending) return;
   if (state.view !== origin.view || !trigger?.isConnected) return;
-  if (loadDetail) await loadDetail();
+  if (loadDetail && await loadDetail() === false) return;
   if (state.view !== origin.view || !trigger.isConnected || investigationOpenRequest !== request
     || state.activeInvestigation?.investigation?.investigation_id !== investigationId) return;
   setInvestigationOrigin(origin);
@@ -217,7 +217,7 @@ async function openInvestigationDrilldown(trigger, tab, targetSelector, load) {
     setInvestigationTab(origin);
     trigger.focus();
   };
-  await load(back);
+  if (await load(back) === false) return;
   if (!trigger.isConnected || state.investigationTab !== origin) return;
   setInvestigationTab(tab);
   $(targetSelector)?.querySelector('button')?.focus();
@@ -401,7 +401,7 @@ function renderInvestigations() {
           <button id="validateHandoffButton" type="button">Validate Bundle</button>
         </div>
         <p class="muted">The existing handoff will be replaced only after a new bundle is fully staged and validated.</p>
-        <div id="handoffStatus" class="muted evidence-status"></div>
+        <div id="handoffStatus" class="muted evidence-status" role="status"></div>
         <div id="handoffWorkspace" class="workspace-records"></div>
       </section>
       <section class="brief-section reasoning-section" data-investigation-tab-panel="summary">
@@ -431,7 +431,7 @@ function renderInvestigations() {
           <button id="viewResponseActionsButton" type="button">View Actions</button>
           <button id="createResponseActionButton" type="button">Create Action</button>
         </div>
-        <div id="responseActionStatus" class="muted evidence-status"></div>
+        <div id="responseActionStatus" class="muted evidence-status" role="status"></div>
         <div id="responseActionWorkspace" class="workspace-records"></div>
       </section>
       <section class="brief-section findings-section" data-investigation-tab-panel="findings">
@@ -445,7 +445,7 @@ function renderInvestigations() {
           <button id="viewFindingsButton" type="button">View Findings</button>
           <button id="createFindingButton" type="button">Create Finding</button>
         </div>
-        <div id="findingStatus" class="muted evidence-status"></div>
+        <div id="findingStatus" class="muted evidence-status" role="status"></div>
         <div id="findingWorkspace" class="workspace-records"></div>
       </section>
       <section class="brief-section workbench-section" data-investigation-tab-panel="timeline">
@@ -522,7 +522,7 @@ function renderInvestigations() {
             <option value="reconstruction_step">Reconstruction steps</option>
           </select>
         </div>
-        <div id="evidenceStatus" class="muted evidence-status"></div>
+        <div id="evidenceStatus" class="muted evidence-status" role="status"></div>
         <div id="evidenceWorkspace" class="workspace-records"></div>
       </section>
       <section id="investigationNotes" class="brief-section" data-investigation-tab-panel="summary"></section>
@@ -865,9 +865,10 @@ function bindHandoffActions() {
       });
     });
   };
-  bind('#previewHandoffButton', async () => {
-    renderHandoffPreview(await handoffGet('preview'));
-  });
+  const workspace = $('#handoffWorkspace');
+  const status = $('#handoffStatus');
+  bind('#previewHandoffButton', () => loadWebPanel(workspace, workspace, status,
+    'Loading handoff preview…', () => handoffGet('preview'), renderHandoffPreview));
   bind('#exportHandoffButton', async () => {
     const overwrite = Boolean($('#handoffOverwrite')?.checked);
     const acknowledged = Boolean(
@@ -892,17 +893,21 @@ function bindHandoffActions() {
         ...state.handoffDraft,
       },
     );
+    if (!workspace.isConnected) return;
+    cancelWebPanelRequest(workspace);
     renderHandoffPayload('Handoff Exported', result);
   });
-  bind('#inspectHandoffManifestButton', async () => {
-    renderHandoffPayload('Handoff Manifest', await handoffGet('manifest'));
-  });
+  bind('#inspectHandoffManifestButton', () => loadWebPanel(workspace, workspace, status,
+    'Loading handoff manifest…', () => handoffGet('manifest'),
+    (payload) => renderHandoffPayload('Handoff Manifest', payload)));
   bind('#validateHandoffButton', async () => {
     const result = await investigationRequest(
       'POST',
       `${handoffBase()}/validate`,
       {},
     );
+    if (!workspace.isConnected) return;
+    cancelWebPanelRequest(workspace);
     renderHandoffPayload(
       result.valid ? 'VALID' : 'INVALID',
       result,
@@ -1005,20 +1010,19 @@ function showEvidenceError(error) {
   }
 }
 
-const evidenceWorkspaceRequests = new WeakMap();
-
 async function browseEvidence() {
   const target = $('#evidenceWorkspace');
   if (!target) return;
+  const status = $('#evidenceStatus');
   const query = encodeURIComponent(state.evidenceFilter || 'all');
-  const request = evidenceGet(`${activeEvidenceBase()}/candidates?type=${query}`);
-  evidenceWorkspaceRequests.set(target, request);
-  const payload = await request;
-  if (!target.isConnected || evidenceWorkspaceRequests.get(target) !== request) return;
+  return loadWebPanel(target, target, status, 'Loading evidence candidates…',
+    () => evidenceGet(`${activeEvidenceBase()}/candidates?type=${query}`),
+    (payload) => renderEvidenceCandidates(target, status, payload), { propagateError: true });
+}
 
+function renderEvidenceCandidates(target, status, payload) {
   const candidates = asArray(payload.candidates);
   state.evidenceCandidates = candidates;
-  const status = $('#evidenceStatus');
   status.textContent = candidates.length
     ? `${candidates.length} case-scoped candidates`
     : 'No evidence candidates match this filter.';
@@ -1074,15 +1078,12 @@ async function inspectEvidence(
     throw new Error('Invalid evidence identifier');
   }
   const target = $(targetSelector);
-  if (!target) return;
+  if (!target) return false;
   const suffix = includeSensitive ? '?include_sensitive=true' : '';
-  const request = evidenceGet(
-    `${activeEvidenceBase()}/candidates/${encodeURIComponent(evidenceId)}${suffix}`,
-  );
-  evidenceWorkspaceRequests.set(target, request);
-  const payload = await request;
-  if (!target.isConnected || evidenceWorkspaceRequests.get(target) !== request) return;
-  renderEvidenceDetails(payload, targetSelector, onBack, backLabel);
+  const status = $(targetSelector === '#evidenceWorkspace' ? '#evidenceStatus' : '#workbenchStatus');
+  return loadWebPanel(target, target, status, 'Loading evidence details…',
+    () => evidenceGet(`${activeEvidenceBase()}/candidates/${encodeURIComponent(evidenceId)}${suffix}`),
+    (payload) => renderEvidenceDetails(payload, targetSelector, onBack, backLabel), { propagateError: true });
 }
 
 function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace',

@@ -18,10 +18,10 @@ function responseMessage(message, isError = false) {
   target.classList.toggle('error-text', isError);
 }
 
-async function fetchResponseActions(path) {
+async function fetchResponseActions(path, fallback = 'Unable to load response actions') {
   const response = await fetch(path, { cache: 'no-store' });
   const payload = await response.json();
-  if (!response.ok) throw new Error(investigationErrorMessage(payload, 'Unable to load response actions'));
+  if (!response.ok) throw new Error(investigationErrorMessage(payload, fallback));
   return payload;
 }
 
@@ -85,9 +85,15 @@ function renderResponseActionCard(action, restore) {
 
 async function listResponseActions() {
   const target = $('#responseActionWorkspace');
-  await loadResponseActions();
-  if (!target?.isConnected) return;
-  const actions = state.responseActions?.actions || [];
+  if (!target) return;
+  return loadWebPanel(target, target, $('#responseActionStatus'), 'Loading response actions…',
+    () => fetchResponseActions(responseBase()), (payload) => {
+      state.responseActions = payload;
+      renderResponseActionList(target, payload.actions || []);
+    });
+}
+
+function renderResponseActionList(target, actions) {
   if (!actions.length) {
     target.replaceChildren(responseNode('p', 'No response actions recorded.', 'muted'));
   } else {
@@ -124,6 +130,7 @@ function responseField(form, label, name, options) {
 
 function renderCreateResponseActionForm() {
   const target = $('#responseActionWorkspace');
+  cancelWebPanelRequest(target);
   target.replaceChildren();
   const form = responseNode('form', undefined, 'workspace-form');
   responseField(form, 'Action ID (optional)', 'action_id');
@@ -189,10 +196,13 @@ function validResponseTransitions(status) {
 
 async function openResponseAction(actionId, onBack = null) {
   const target = $('#responseActionWorkspace');
-  const response = await fetch(`${responseBase()}/${encodeURIComponent(actionId)}`, { cache: 'no-store' });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(investigationErrorMessage(payload, 'Unable to open response action'));
-  if (!target?.isConnected) return;
+  if (!target) return false;
+  return loadWebPanel(target, target, $('#responseActionStatus'), 'Loading response action…',
+    () => fetchResponseActions(`${responseBase()}/${encodeURIComponent(actionId)}`, 'Unable to open response action'),
+    (payload) => renderResponseActionDetail(target, payload, onBack), { propagateError: true });
+}
+
+function renderResponseActionDetail(target, payload, onBack) {
   const action = payload.action;
   target.replaceChildren();
   if (onBack) {
@@ -227,7 +237,7 @@ async function openResponseAction(actionId, onBack = null) {
         state.activeInvestigation = updated;
         await loadInvestigationSummaries();
         await loadResponseActions();
-        await openResponseAction(action.action_id, onBack);
+        if (!await openResponseAction(action.action_id, onBack)) return;
         renderResponseActionCounts(state.responseActions.counts);
         responseMessage(`Action moved from ${updated.transition.from_status} to ${updated.transition.to_status}.`);
       } catch (error) {
@@ -243,11 +253,11 @@ async function openResponseAction(actionId, onBack = null) {
     button.type = 'button';
     button.addEventListener('click', async () => {
       try {
-        await openFinding(finding.finding_id, null, () => {
+        const opened = await openFinding(finding.finding_id, null, () => {
           setInvestigationTab('response');
           button.focus();
         }, 'Back to response action');
-        if (!button.isConnected) return;
+        if (!opened || !button.isConnected) return;
         setInvestigationTab('findings');
         $('#findingWorkspace button')?.focus();
       } catch (error) {
