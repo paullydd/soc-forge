@@ -70,7 +70,9 @@ function renderOperationsDetail(item) {
   }
   const head = operationsNode('div', undefined, 'operations-detail-head');
   const identity = operationsNode('div');
-  identity.append(operationsNode('div', operationsTypeLabel(item), 'eyebrow'), operationsNode('h3', item.source_id, 'mono'));
+  const heading = operationsNode('h3', item.source_id, 'mono');
+  heading.tabIndex = -1;
+  identity.append(operationsNode('div', operationsTypeLabel(item), 'eyebrow'), heading);
   const pills = operationsNode('div', undefined, 'operations-row-pills');
   pills.append(operationsPill(item.priority, 'priority'), operationsPill(item.source_status, 'status'));
   head.append(identity, pills);
@@ -84,6 +86,7 @@ function renderOperationsDetail(item) {
   (Array.isArray(item.priority_basis) ? item.priority_basis : []).forEach((entry) => basisList.append(operationsNode('li', entry)));
   basis.append(basisList);
 
+  const context = operationsNode('details', undefined, 'summary-disclosure');
   const facts = operationsNode('dl', undefined, 'operations-facts');
   facts.append(
     operationsFact('Owning Investigation', item.investigation_title),
@@ -93,6 +96,14 @@ function renderOperationsDetail(item) {
     operationsFact('Created', formatUtcTimestamp(item.created_at, 'Unknown')),
     operationsFact('Updated', formatUtcTimestamp(item.updated_at, 'Unknown')),
   );
+
+  context.append(operationsNode('summary', 'Item Details'), facts);
+
+  const back = operationsNode('button', 'Back to queue item', 'operations-back-button');
+  back.type = 'button';
+  back.addEventListener('click', () => {
+    document.querySelector('#operationsItems .operations-row.active')?.focus();
+  });
 
   const destination = operationsNode('section', undefined, 'operations-destination');
   destination.append(
@@ -110,7 +121,8 @@ function renderOperationsDetail(item) {
     if (status) status.textContent = error.message;
   }));
   destination.append(button);
-  target.append(head, reason, basis, facts, destination);
+  target.append(head, reason, destination, basis, context, back);
+  return heading;
 }
 
 function renderOperationsRow(item, rank) {
@@ -139,7 +151,8 @@ function renderOperationsRow(item, rank) {
     previous?.setAttribute('aria-pressed', 'false');
     button.classList.add('active');
     button.setAttribute('aria-pressed', 'true');
-    renderOperationsDetail(item);
+    const heading = renderOperationsDetail(item);
+    if (window.matchMedia('(max-width: 820px)').matches) heading?.focus();
   });
   return button;
 }

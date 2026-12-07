@@ -258,7 +258,6 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 .operations-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 12px; }
 .operations-header h2 { margin: 0 0 6px; }
 .operations-header p { margin: 0; color: var(--muted); }
-.operations-metrics { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); margin: 14px 0; }
 .operations-filters { margin-bottom: 12px; }
 #operationsItems, #operationsItems > .workbench-page-rows { display: grid; gap: 10px; }
 #operationsItems .workspace-record { margin: 0; }
@@ -821,7 +820,7 @@ button.command-metric:hover { background: var(--surface-interactive); border-col
 .operations-workspace.active { display: grid; gap: var(--space-4); }
 .operations-header { margin: 0; padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .operations-header h2 { margin-top: var(--space-1); }
-.operations-metrics { grid-template-columns: repeat(5, minmax(120px, 1fr)); margin: 0; }
+.operations-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); margin: 0; }
 .operations-primary-metric { background: #14201f; }
 .operations-boundary { padding: var(--space-3); border-left: 3px solid var(--semantic-info); border-radius: var(--radius-sm); background: #121d22; color: var(--text-secondary); }
 .operations-boundary strong { color: var(--text-primary); }
@@ -858,13 +857,12 @@ button.command-metric:hover { background: var(--surface-interactive); border-col
 .operations-fact dd { color: var(--text-secondary); }
 .operations-destination { padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 
-@media (max-width: 1100px) {
-  .operations-metrics { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
-}
+.operations-detail > .operations-back-button { display: none; }
 
 @media (max-width: 820px) {
   .operations-header, .operations-toolbar { align-items: stretch; flex-direction: column; }
-  .operations-metrics, .operations-browser { grid-template-columns: 1fr; }
+  .operations-browser { grid-template-columns: 1fr; }
+  .operations-detail > .operations-back-button { display: block; justify-self: start; }
   .operations-list-panel { max-height: 440px; }
 }
 
@@ -925,7 +923,7 @@ details > summary { cursor: pointer; }
 
 @media (max-width: 560px) {
   .main { padding: var(--space-3); }
-  .metrics, .command-metrics, .operations-metrics, .detection-overview-metrics,
+  .metrics:not(.operations-metrics), .command-metrics, .detection-overview-metrics,
   .analysis-metrics, .information-metrics, .security-facts,
   .workspace-metadata, .summary-overview { grid-template-columns: 1fr; }
   .metric, .information-metric, .analysis-metric, .detection-metric, .security-fact {
