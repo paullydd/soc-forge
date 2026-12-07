@@ -338,7 +338,10 @@ function renderInvestigations() {
             <button id="openTimelineWorkbenchButton" type="button">Open Timeline</button>
             <button id="refreshWorkbenchButton" type="button">Refresh</button>
           </div>
-          <div id="workbenchFilters"></div>
+          <details id="workbenchFilterDisclosure">
+            <summary>Filters</summary>
+            <div id="workbenchFilters"></div>
+          </details>
           <div id="workbenchActiveFilters" class="pill-row"></div>
           <div id="workbenchContent" class="workbench-content"></div>
         </section>

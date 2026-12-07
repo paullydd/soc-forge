@@ -1,3 +1,5 @@
+const timelinePageSize = 15;
+const timelineRequests = new WeakMap();
 const queryWorkbench = { filters: {}, revision: null };
 const queryFilterFields = [
   ['start_time', 'Start time'], ['end_time', 'End time'],
@@ -123,6 +125,8 @@ function renderQueryFilters() {
     target.querySelectorAll('[data-query-filter]').forEach((input) => {
       if (input.value.trim()) queryWorkbench.filters[input.dataset.queryFilter] = input.value.trim();
     });
+    target.closest('details').open = false;
+    target.closest('details').querySelector('summary').focus();
     openQueryTimeline().catch(showQueryError);
   });
   const clear = queryNode('button', '', 'Clear Filters');
@@ -130,6 +134,7 @@ function renderQueryFilters() {
   clear.addEventListener('click', () => {
     queryWorkbench.filters = {};
     renderQueryFilters();
+    $('#workbenchFilters button:last-child')?.focus();
     openQueryTimeline().catch(showQueryError);
   });
   actions.append(apply, clear);
@@ -151,43 +156,106 @@ function renderActiveQueryFilters() {
 
 async function openQueryTimeline() {
   const target = $('#workbenchContent');
+  if (!target) return;
   renderActiveQueryFilters();
   const query = new URLSearchParams(queryWorkbench.filters).toString();
-  const payload = await queryGet(`${queryBase()}/timeline${query ? `?${query}` : ''}`);
-  if (target?.isConnected) renderQueryTimeline(payload, target);
+  const request = queryGet(`${queryBase()}/timeline${query ? `?${query}` : ''}`);
+  timelineRequests.set(target, request);
+  try {
+    const payload = await request;
+    if (target.isConnected && timelineRequests.get(target) === request) {
+      renderQueryTimeline(payload, target);
+    }
+  } catch (error) {
+    if (target.isConnected && timelineRequests.get(target) === request) throw error;
+  }
 }
 
 function renderQueryTimeline(payload, target) {
-  target.replaceChildren(queryNode('h4', '', 'Chronological Activity'));
-  asArray(payload.timed_entries).forEach((entry) => target.append(queryTimelineRow(entry)));
-  if (!asArray(payload.timed_entries).length) target.append(queryNode('div', 'muted', 'No timed entries.'));
-  target.append(queryNode('h4', '', 'Untimed Investigation Context'));
-  asArray(payload.untimed_entries).forEach((entry) => target.append(queryTimelineRow(entry, true)));
-  if (!asArray(payload.untimed_entries).length) target.append(queryNode('div', 'muted', 'No untimed entries.'));
+  const timed = asArray(payload.timed_entries);
+  const entries = timed.concat(asArray(payload.untimed_entries));
+  if (!entries.length) {
+    target.replaceChildren(queryNode('p', 'muted', 'No timeline entries match the current filters.'));
+    return;
+  }
+
+  const rows = queryNode('div');
+  const controls = queryNode('div', 'workspace-actions');
+  const previous = queryNode('button', '', 'Previous page');
+  const next = queryNode('button', '', 'Next page');
+  previous.type = next.type = 'button';
+  const count = queryNode('span', 'muted');
+  count.setAttribute('role', 'status');
+  count.tabIndex = -1;
+  controls.append(previous, count, next);
+  const pageCount = Math.ceil(entries.length / timelinePageSize);
+  let page = 0;
+
+  function renderPage() {
+    const start = page * timelinePageSize;
+    const end = Math.min(start + timelinePageSize, entries.length);
+    rows.replaceChildren();
+    for (let index = start; index < end; index += 1) {
+      const untimed = index >= timed.length;
+      if (index === start || index === timed.length) {
+        rows.append(queryNode('h4', '', untimed ? 'Untimed Investigation Context' : 'Chronological Activity'));
+      }
+      const row = queryTimelineRow(entries[index], untimed, '#workbenchContent', () => {
+        target.replaceChildren(controls, rows);
+        row.focus();
+      });
+      rows.append(row);
+    }
+    count.textContent = `Showing ${start + 1}–${end} of ${entries.length}`;
+    previous.disabled = page === 0;
+    next.disabled = page === pageCount - 1;
+  }
+
+  previous.addEventListener('click', () => {
+    page -= 1;
+    renderPage();
+    if (previous.disabled) count.focus();
+  });
+  next.addEventListener('click', () => {
+    page += 1;
+    renderPage();
+    if (next.disabled) count.focus();
+  });
+  target.replaceChildren(controls, rows);
+  renderPage();
 }
 
-function queryTimelineRow(entry, untimed = false, targetSelector = '#workbenchContent') {
+function queryTimelineRow(entry, untimed = false, targetSelector = '#workbenchContent', onBack = null) {
   const row = queryNode('button', 'workbench-row');
   row.type = 'button';
+  row.append(queryNode('strong', '', `${untimed ? 'Untimed' : entry.timestamp} | ${entry.entry_type} | ${entry.title}`));
+  row.addEventListener('click', () => openQueryEntry(entry.entry_id, targetSelector, onBack).catch(showQueryError));
+  if (asArray(entry.sensitive_fields).length) row.append(queryNode('span', 'evidence-warning', 'Sensitive fields present'));
+  if (onBack) return row;
   const sourceFiles = asArray(entry.source_files).length ? asArray(entry.source_files) : (entry.source_file ? [entry.source_file] : []);
   const sourceFormats = asArray(entry.source_formats).length ? asArray(entry.source_formats) : (entry.source_format ? [entry.source_format] : []);
-  row.append(
-    queryNode('strong', '', `${untimed ? 'Untimed' : entry.timestamp} | ${entry.entry_type} | ${entry.title}`),
-    queryNode('span', 'muted', [entry.context_kind, entry.host, entry.user, entry.rule_id, ...asArray(entry.case_ids)].filter(Boolean).join(' | ')),
-  );
+  row.append(queryNode('span', 'muted', [entry.context_kind, entry.host, entry.user, entry.rule_id, ...asArray(entry.case_ids)].filter(Boolean).join(' | ')));
   if (sourceFiles.length) row.append(queryNode('span', 'muted', `Source${sourceFiles.length === 1 ? '' : 's'}: ${sourceFiles.join(', ')}${sourceFormats.length ? ` · ${sourceFormats.join(', ')}` : ''}`));
   if (entry.evidence_classification) row.append(queryNode('span', 'pill', `Analyst evidence: ${entry.evidence_classification}`));
   if (asArray(entry.hypothesis_overlays).length) row.append(queryNode('span', 'pill', 'Hypothesis overlay'));
-  if (asArray(entry.sensitive_fields).length) row.append(queryNode('span', 'evidence-warning', 'Sensitive fields present'));
-  row.addEventListener('click', () => openQueryEntry(entry.entry_id, targetSelector).catch(showQueryError));
   return row;
 }
 
-async function openQueryEntry(entryId, targetSelector) {
+async function openQueryEntry(entryId, targetSelector, onBack = null) {
   const target = $(targetSelector);
-  const payload = await queryGet(`${queryBase()}/timeline/${encodeURIComponent(entryId)}`);
-  if (!target?.isConnected) return;
+  if (!target) return;
+  const request = queryGet(`${queryBase()}/timeline/${encodeURIComponent(entryId)}`);
+  timelineRequests.set(target, request);
+  const payload = await request;
+  if (!target.isConnected || timelineRequests.get(target) !== request) return;
   target.replaceChildren(queryNode('h4', '', 'Timeline Entry Details'));
+  if (onBack) {
+    const back = queryNode('button', '', 'Back to timeline');
+    back.type = 'button';
+    back.addEventListener('click', onBack);
+    target.prepend(back);
+    back.focus();
+  }
   const entry = payload.entry;
   const sourceFiles = asArray(entry.source_files).length ? asArray(entry.source_files) : (entry.source_file ? [entry.source_file] : []);
   const sourceFormats = asArray(entry.source_formats).length ? asArray(entry.source_formats) : (entry.source_format ? [entry.source_format] : []);
