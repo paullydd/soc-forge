@@ -475,6 +475,7 @@ function renderInvestigations() {
             <div id="workbenchFilters"></div>
           </details>
           <div id="workbenchActiveFilters" class="pill-row"></div>
+          <div id="timelineRequestStatus" class="muted" role="status"></div>
           <div id="workbenchContent" class="workbench-content"></div>
         </section>
         <section class="workbench-content" data-timeline-tool="replay" hidden aria-labelledby="investigationReplayHeading">
@@ -492,6 +493,7 @@ function renderInvestigations() {
             <button id="openCaseRelationshipsButton" type="button">Browse Case Relationships</button>
           </div>
           <p id="caseRelationshipsStatus" role="status"></p>
+          <div id="caseRelationshipPivotStatus" class="muted" role="status"></div>
           <div id="caseRelationshipsContent"></div>
         </section>
         <section data-timeline-tool="pivot" hidden>
@@ -499,6 +501,7 @@ function renderInvestigations() {
             <button id="browseWorkbenchEntitiesButton" type="button">Browse Entities</button>
             <button id="returnToCaseRelationshipsButton" type="button" hidden>Back to Case Relationships</button>
           </div>
+          <div id="pivotRequestStatus" class="muted" role="status"></div>
           <div id="workbenchPivotContent" class="workbench-content"></div>
         </section>
       </section>

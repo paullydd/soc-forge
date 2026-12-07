@@ -173,14 +173,16 @@ function renderReportCenter() {
 const investigationReportRequests = {};
 
 async function loadInvestigationReport(investigationId) {
-  await applyLatestWebRequest(investigationReportRequests, async () => {
+  const target = document.querySelector('#investigationReport');
+  const status = document.querySelector('#investigationReportRequestStatus');
+  await loadWebPanel(investigationReportRequests, target, status,
+    investigationId ? 'Loading investigation report…' : '', async () => {
     if (!investigationId) return null;
     const response = await fetch('/api/reporting/investigations/' + encodeURIComponent(investigationId), { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || 'Unable to load Investigation Report');
     return payload;
   }, (payload) => {
-    const target = document.querySelector('#investigationReport');
     const restoreFocus = target?.contains(document.activeElement) && document.activeElement.tagName === 'SELECT';
     state.investigationReport = payload;
     renderInvestigationReport();

@@ -145,7 +145,9 @@ const entitySearchRequests = {};
 
 async function searchAnalysisEntity(entityType, value) {
   const params = new URLSearchParams({ type: entityType, value });
-  await applyLatestWebRequest(entitySearchRequests, async () => {
+  const target = document.querySelector('#analysisEntityResult');
+  const status = document.querySelector('#analysisEntityRequestStatus');
+  await loadWebPanel(entitySearchRequests, target, status, 'Searching for matching observations…', async () => {
     const response = await fetch('/api/security-analysis/entity?' + params, { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || 'Unable to explore entity');

@@ -368,6 +368,7 @@ def test_entity_search_ignores_a_superseded_error():
     const params = new URLSearchParams(path.split('?')[1]);
     requests.set(params.get('value'), resolve);
   });
+  document.querySelector = () => null;
   renderAnalysisEntity = () => rendered.push(state.analysisEntityResult.query);
 
   const older = searchAnalysisEntity('host', 'OLD');
@@ -382,3 +383,44 @@ def test_entity_search_ignores_a_superseded_error():
   process.exitCode = 1;
 });
 """, source=("query_workbench.js", "security_analysis.js"))
+
+
+def test_web_panel_keeps_latest_loading_and_error_feedback_local():
+    run_browser_script("""
+(async () => {
+  const target = Object.assign(new Element('div'), { isConnected: true });
+  const oldStatus = new Element('div');
+  const status = new Element('div');
+  const rendered = [];
+  let finishOld;
+  let failNew;
+  const older = loadWebPanel(target, target, oldStatus, 'Loading older result…',
+    () => new Promise((resolve) => { finishOld = resolve; }),
+    (value) => rendered.push(value));
+  assert.equal(target['aria-busy'], 'true');
+  assert.equal(oldStatus.textContent, 'Loading older result…');
+
+  const newer = loadWebPanel(target, target, status, 'Loading newer result…',
+    () => new Promise((_, reject) => { failNew = reject; }),
+    (value) => rendered.push(value));
+  finishOld('old');
+  await older;
+  assert.equal(oldStatus.textContent, '');
+  assert.equal(status.textContent, 'Loading newer result…');
+  assert.equal(target['aria-busy'], 'true');
+
+  failNew(new Error('Latest request failed'));
+  await newer;
+  assert.equal(status.textContent, 'Latest request failed');
+  assert.equal(target['aria-busy'], 'false');
+  assert.deepEqual(rendered, []);
+
+  await loadWebPanel(target, target, status, 'Retrying…', async () => 'new',
+    (value) => rendered.push(value));
+  assert.equal(status.textContent, '');
+  assert.deepEqual(rendered, ['new']);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""")

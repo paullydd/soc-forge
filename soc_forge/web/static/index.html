@@ -265,6 +265,7 @@
             <input id="analysisEntityValue" required autocomplete="off" placeholder="Enter an exact value" />
             <button type="submit" class="primary-button">Explore entity</button>
           </form>
+          <div id="analysisEntityRequestStatus" class="muted" role="status"></div>
           <div id="analysisEntityDiscovery"></div>
           <div id="analysisEntityResult"></div>
         </section>
@@ -290,7 +291,10 @@
         </div>
         <section data-reporting-panel="overview"><div id="reportingOverview"></div></section>
         <section data-reporting-panel="reports" hidden><div id="reportCenter"></div></section>
-        <section data-reporting-panel="investigation" hidden><div id="investigationReport"></div></section>
+        <section data-reporting-panel="investigation" hidden>
+          <div id="investigationReportRequestStatus" class="muted" role="status"></div>
+          <div id="investigationReport"></div>
+        </section>
         <section data-reporting-panel="executive" hidden><div id="executiveSummary"></div></section>
         <section data-reporting-panel="exports" hidden><div id="exportCenter"></div></section>
         <div id="reportingStatus" class="muted evidence-status" role="status"></div>

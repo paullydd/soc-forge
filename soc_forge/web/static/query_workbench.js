@@ -1,16 +1,25 @@
 const workbenchPageSize = 15;
-const timelineRequests = new WeakMap();
 const latestWebRequests = new WeakMap();
 
-async function applyLatestWebRequest(scope, read, apply, isRelevant = () => true) {
-  const request = {};
+async function loadWebPanel(scope, target, status, loadingMessage, read, apply) {
+  const previous = latestWebRequests.get(scope);
+  if (previous?.status && previous.status !== status) previous.status.textContent = '';
+  const request = { status };
   latestWebRequests.set(scope, request);
-  const isCurrent = () => latestWebRequests.get(scope) === request && isRelevant();
+  const isCurrent = () => latestWebRequests.get(scope) === request && (!target || target.isConnected);
+  target?.setAttribute('aria-busy', 'true');
+  if (status) status.textContent = loadingMessage;
   try {
     const payload = await read();
-    if (isCurrent()) apply(payload);
+    if (!isCurrent()) return;
+    apply(payload);
+    if (status) status.textContent = '';
   } catch (error) {
-    if (isCurrent()) throw error;
+    if (!isCurrent()) return;
+    if (!status) throw error;
+    status.textContent = error.message;
+  } finally {
+    if (isCurrent()) target?.setAttribute('aria-busy', 'false');
   }
 }
 
@@ -174,16 +183,9 @@ async function openQueryTimeline() {
   if (!target) return;
   renderActiveQueryFilters();
   const query = new URLSearchParams(queryWorkbench.filters).toString();
-  const request = queryGet(`${queryBase()}/timeline${query ? `?${query}` : ''}`);
-  timelineRequests.set(target, request);
-  try {
-    const payload = await request;
-    if (target.isConnected && timelineRequests.get(target) === request) {
-      renderQueryTimeline(payload, target);
-    }
-  } catch (error) {
-    if (target.isConnected && timelineRequests.get(target) === request) throw error;
-  }
+  await loadWebPanel(target, target, $('#timelineRequestStatus'), 'Loading timeline…',
+    () => queryGet(`${queryBase()}/timeline${query ? `?${query}` : ''}`),
+    (payload) => renderQueryTimeline(payload, target));
 }
 
 function renderQueryTimeline(payload, target) {
@@ -289,10 +291,13 @@ function queryTimelineRow(entry, untimed = false, targetSelector = '#workbenchCo
 async function openQueryEntry(entryId, targetSelector, onBack = null) {
   const target = $(targetSelector);
   if (!target) return;
-  const request = queryGet(`${queryBase()}/timeline/${encodeURIComponent(entryId)}`);
-  timelineRequests.set(target, request);
-  const payload = await request;
-  if (!target.isConnected || timelineRequests.get(target) !== request) return;
+  const status = $(targetSelector === '#workbenchPivotContent' ? '#pivotRequestStatus' : '#timelineRequestStatus');
+  await loadWebPanel(target, target, status, 'Loading timeline entry…',
+    () => queryGet(`${queryBase()}/timeline/${encodeURIComponent(entryId)}`),
+    (payload) => renderQueryEntry(target, targetSelector, payload, onBack));
+}
+
+function renderQueryEntry(target, targetSelector, payload, onBack) {
   target.replaceChildren(queryNode('h4', '', 'Timeline Entry Details'));
   if (onBack) {
     const back = queryNode('button', '',
@@ -361,8 +366,8 @@ async function browseQueryEntities(type = '') {
   const target = $('#workbenchPivotContent');
   if (!target) return;
   const path = `${queryBase()}/entities${type ? `?type=${encodeURIComponent(type)}` : ''}`;
-  await applyLatestWebRequest(target, () => queryGet(path),
-    (payload) => renderQueryEntities(target, payload, type), () => target.isConnected);
+  await loadWebPanel(target, target, $('#pivotRequestStatus'), 'Loading entities…',
+    () => queryGet(path), (payload) => renderQueryEntities(target, payload, type));
 }
 
 function renderQueryEntities(target, payload, type) {
@@ -401,10 +406,10 @@ async function openQueryPivot(entity, fromRelationships = false) {
     ['evidence', 'Evidence'], ['hypotheses', 'Hypotheses'],
     ['related', 'Related Entities'], ['timeline', 'Timeline'],
   ];
-  await applyLatestWebRequest(target,
+  const status = $(fromRelationships ? '#caseRelationshipPivotStatus' : '#pivotRequestStatus');
+  await loadWebPanel(target, target, status, 'Loading entity pivot…',
     () => Promise.all(categories.map(([name]) => queryGet(`${root}/${name}`))),
-    (payloads) => renderQueryPivot(target, entity, categories, payloads, fromRelationships),
-    () => target.isConnected);
+    (payloads) => renderQueryPivot(target, entity, categories, payloads, fromRelationships));
 }
 
 function renderQueryPivot(target, entity, categories, payloads, fromRelationships) {
