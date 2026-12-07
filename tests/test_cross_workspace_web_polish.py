@@ -65,7 +65,8 @@ def test_status_messages_and_responsive_release_contracts_remain_explicit():
     assert index.count('aria-live="polite"') >= 4
     assert "UNKNOWN means the state could not be determined" in reporting
     assert "OFFLINE is a valid durable-state view" in analysis
-    assert "This does not mean there are no alerts or investigations" in operations
+    assert "No current Findings or open Response Actions meet Operations Queue rules." in operations
+    assert "No attention items match these filters." in operations
     assert '@media (max-width: 560px)' in styles
     assert "overflow-wrap: anywhere" in styles
     assert '[role="tabpanel"][hidden]' in styles
