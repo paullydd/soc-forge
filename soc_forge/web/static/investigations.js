@@ -390,16 +390,25 @@ function renderInvestigations() {
         </div>
         <div class="workspace-actions">
           <button id="previewHandoffButton" type="button">Preview Handoff</button>
-          <select id="handoffOutputRoot" aria-label="Handoff output root">
-            <option value="handoffs">Analysis output / handoffs</option>
-          </select>
-          <label><input id="handoffSensitiveAcknowledgement" type="checkbox"> I reviewed the sensitive-data warning</label>
-          <label><input id="handoffOverwrite" type="checkbox"> Replace existing handoff</label>
-          <button id="exportHandoffButton" type="button">Export Handoff</button>
           <button id="inspectHandoffManifestButton" type="button">Inspect Manifest</button>
           <button id="validateHandoffButton" type="button">Validate Bundle</button>
         </div>
-        <p class="muted">The existing handoff will be replaced only after a new bundle is fully staged and validated.</p>
+        <details class="workspace-record summary-disclosure">
+          <summary>Export options</summary>
+          <form id="handoffExportForm" class="evidence-selection-form">
+            <label for="handoffOutputRoot">Output location</label>
+            <select id="handoffOutputRoot">
+              <option value="handoffs">Analysis output / handoffs</option>
+            </select>
+            <label class="handoff-checkbox"><input id="handoffSensitiveAcknowledgement" type="checkbox" required> I reviewed the sensitive-data warning</label>
+            <label class="handoff-checkbox"><input id="handoffOverwrite" type="checkbox"> Replace existing handoff</label>
+            <p class="muted">The existing handoff will be replaced only after a new bundle is fully staged and validated.</p>
+            ${sourceAvailable ? '' : '<p class="muted">Load the matching source analysis to export.</p>'}
+            <div class="workspace-actions">
+              <button id="exportHandoffButton" type="submit">Export Handoff</button>
+            </div>
+          </form>
+        </details>
         <div id="handoffStatus" class="muted evidence-status" role="status"></div>
         <div id="handoffWorkspace" class="workspace-records"></div>
       </section>
@@ -575,6 +584,7 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
   const button = $('#loadSourceAnalysisButton');
   if (!button) return;
   button.addEventListener('click', () => {
+    const current = state.activeInvestigation;
     button.disabled = true;
     const status = $('#sourceAnalysisStatus');
     if (status) status.textContent = 'Loading and validating source analysis...';
@@ -583,12 +593,14 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
       '/api/investigations/' + encodeURIComponent(investigation.investigation_id) + '/source-analysis/load',
       {},
     ).then(async (payload) => {
-      state.activeInvestigation.source_analysis = {
+      if (state.activeInvestigation !== current || !button.isConnected) return;
+      current.source_analysis = {
         source_analysis_id: payload.source_analysis_id,
         available: true,
         status: 'available',
       };
       await loadEvidenceSelections();
+      if (state.activeInvestigation !== current || !button.isConnected) return;
       renderInvestigations();
       const updated = $('#sourceAnalysisStatus');
       if (updated) updated.textContent = payload.message;
@@ -986,62 +998,63 @@ async function handoffGet(action) {
 }
 
 function bindHandoffActions() {
-  const bind = (selector, handler) => {
-    const element = $(selector);
-    if (!element) return;
-    element.addEventListener('click', () => {
-      handler().catch((error) => {
-        const status = $('#handoffStatus');
-        if (status) status.textContent = error.message;
-      });
-    });
-  };
   const workspace = $('#handoffWorkspace');
   const status = $('#handoffStatus');
-  bind('#previewHandoffButton', () => loadWebPanel(workspace, workspace, status,
-    'Loading handoff preview…', () => handoffGet('preview'), renderHandoffPreview));
-  bind('#exportHandoffButton', async () => {
-    const overwrite = Boolean($('#handoffOverwrite')?.checked);
-    const acknowledged = Boolean(
-      $('#handoffSensitiveAcknowledgement')?.checked,
-    );
-    state.handoffDraft = {
-      output_root: $('#handoffOutputRoot')?.value || 'handoffs',
-      overwrite,
-      sensitive_data_acknowledged: acknowledged,
-    };
+  const preview = $('#previewHandoffButton');
+  const manifest = $('#inspectHandoffManifestButton');
+  const validate = $('#validateHandoffButton');
+  const exportForm = $('#handoffExportForm');
+  const exportButton = $('#exportHandoffButton');
+  const controls = [preview, manifest, validate, ...exportForm.querySelectorAll('button, input, select')];
+  let running = false;
+
+  async function run(message, read, render) {
+    if (running) return;
+    running = true;
+    const disabledStates = controls.map((element) => element.disabled);
+    controls.forEach((element) => { element.disabled = true; });
+    try {
+      await loadWebPanel(workspace, workspace, status, message, read, render);
+    } finally {
+      controls.forEach((element, index) => { element.disabled = disabledStates[index]; });
+      running = false;
+    }
+  }
+
+  preview.addEventListener('click', () => run(
+    'Loading handoff preview…', () => handoffGet('preview'), renderHandoffPreview,
+  ));
+  manifest.addEventListener('click', () => run(
+    'Loading handoff manifest…', () => handoffGet('manifest'),
+    (payload) => renderHandoffPayload('Handoff Manifest', payload),
+  ));
+  validate.addEventListener('click', () => run(
+    'Validating handoff bundle…', () => investigationRequest('POST', `${handoffBase()}/validate`, {}),
+    (result) => renderHandoffPayload(result.valid ? 'VALID' : 'INVALID', result),
+  ));
+
+  exportForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (running || exportButton.disabled) return;
+    const overwrite = $('#handoffOverwrite').checked;
+    const acknowledged = $('#handoffSensitiveAcknowledgement').checked;
     if (!acknowledged) {
-      throw new Error('Review and acknowledge the sensitive-data warning first.');
+      status.textContent = 'Review and acknowledge the sensitive-data warning first.';
+      return;
     }
     if (overwrite && !window.confirm(
       'Replace the existing handoff after a new bundle is staged and validated?',
     )) return;
-    const result = await investigationRequest(
-      'POST',
-      `${handoffBase()}/export`,
-      {
-        expected_revision: state.activeInvestigation.revision,
-        ...state.handoffDraft,
-      },
-    );
-    if (!workspace.isConnected) return;
-    cancelWebPanelRequest(workspace);
-    renderHandoffPayload('Handoff Exported', result);
-  });
-  bind('#inspectHandoffManifestButton', () => loadWebPanel(workspace, workspace, status,
-    'Loading handoff manifest…', () => handoffGet('manifest'),
-    (payload) => renderHandoffPayload('Handoff Manifest', payload)));
-  bind('#validateHandoffButton', async () => {
-    const result = await investigationRequest(
-      'POST',
-      `${handoffBase()}/validate`,
-      {},
-    );
-    if (!workspace.isConnected) return;
-    cancelWebPanelRequest(workspace);
-    renderHandoffPayload(
-      result.valid ? 'VALID' : 'INVALID',
-      result,
+
+    const payload = {
+      output_root: $('#handoffOutputRoot').value || 'handoffs',
+      overwrite,
+      sensitive_data_acknowledged: acknowledged,
+      expected_revision: state.activeInvestigation.revision,
+    };
+    return run(
+      'Exporting handoff bundle…', () => investigationRequest('POST', `${handoffBase()}/export`, payload),
+      (result) => renderHandoffPayload('Handoff Exported', result),
     );
   });
 }

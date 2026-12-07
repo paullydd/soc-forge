@@ -649,3 +649,71 @@ cancel.dispatch('click');
 assert.deepEqual(target.children, [previous]);
 assert.equal(document.activeElement, trigger);
 """, source="investigations.js")
+
+
+def test_handoff_export_requires_acknowledgement_and_locks_controls_during_save():
+    run_browser_script("""
+(async () => {
+  global.state = { activeInvestigation: {
+    investigation: { investigation_id: 'INV-001' }, revision: 4,
+  } };
+  const ids = [
+    'handoffWorkspace', 'handoffStatus', 'previewHandoffButton', 'inspectHandoffManifestButton',
+    'validateHandoffButton', 'handoffExportForm', 'exportHandoffButton', 'handoffOutputRoot',
+    'handoffOverwrite', 'handoffSensitiveAcknowledgement',
+  ];
+  const nodes = Object.fromEntries(ids.map((id) => [id, new Element('div')]));
+  global.$ = (selector) => nodes[selector.slice(1)];
+  nodes.handoffExportForm.querySelectorAll = () => [
+    nodes.exportHandoffButton, nodes.handoffOutputRoot,
+    nodes.handoffOverwrite, nodes.handoffSensitiveAcknowledgement,
+  ];
+  nodes.handoffOutputRoot.value = 'handoffs';
+  nodes.handoffOverwrite.checked = true;
+  nodes.handoffSensitiveAcknowledgement.checked = false;
+  nodes.previewHandoffButton.disabled = true;
+  const requests = [];
+  let allowOverwrite = false;
+  let finish;
+  global.window = { confirm: () => allowOverwrite };
+  investigationRequest = (method, path, payload) => {
+    requests.push({ method, path, payload });
+    return new Promise((resolve) => { finish = resolve; });
+  };
+  global.loadWebPanel = async (_scope, _target, status, message, read, render) => {
+    status.textContent = message;
+    render(await read());
+  };
+  let rendered;
+  renderHandoffPayload = (title, payload) => { rendered = [title, payload]; };
+  bindHandoffActions();
+  const submit = () => nodes.handoffExportForm.listeners.get('submit')({ preventDefault() {} });
+
+  submit();
+  assert.match(nodes.handoffStatus.textContent, /acknowledge/);
+  nodes.handoffSensitiveAcknowledgement.checked = true;
+  submit();
+  assert.equal(requests.length, 0);
+
+  allowOverwrite = true;
+  const saving = submit();
+  submit();
+  assert.equal(nodes.exportHandoffButton.disabled, true);
+  assert.equal(nodes.validateHandoffButton.disabled, true);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], {
+    method: 'POST', path: '/api/investigations/INV-001/handoff/export',
+    payload: { output_root: 'handoffs', overwrite: true,
+      sensitive_data_acknowledged: true, expected_revision: 4 },
+  });
+  finish({ handoff_id: 'HANDOFF-001' });
+  await saving;
+  assert.deepEqual(rendered, ['Handoff Exported', { handoff_id: 'HANDOFF-001' }]);
+  assert.equal(nodes.exportHandoffButton.disabled, false);
+  assert.equal(nodes.validateHandoffButton.disabled, false);
+  assert.equal(nodes.previewHandoffButton.disabled, true);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source="investigations.js")
