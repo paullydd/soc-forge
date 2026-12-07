@@ -306,9 +306,12 @@ async function openQueryEntry(entryId, targetSelector, onBack = null) {
   target.append(actions);
 }
 
-async function showQueryDecision(id) {
+async function showQueryDecision(id, onBack = null) {
+  const target = $('#reasoningWorkspace');
   const payload = await reasoningGet(`${activeReasoningBase()}/reasoning/decisions/${encodeURIComponent(id)}`);
-  $('#reasoningWorkspace').replaceChildren(renderWebDecision(payload.decision));
+  if (!target?.isConnected) return;
+  openReasoningDetail(target, onBack, 'Back to decisions');
+  target.append(renderWebDecision(payload.decision));
 }
 
 async function browseQueryEntities(type = '') {

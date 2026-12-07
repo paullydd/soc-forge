@@ -1371,40 +1371,45 @@ async function createWebHypothesis() {
 }
 
 async function listWebHypotheses() {
-  const payload = await reasoningGet(
-    `${activeReasoningBase()}/hypotheses`,
-  );
   const target = $('#reasoningWorkspace');
-  if (!target) return;
-  target.replaceChildren();
-  asArray(payload.hypotheses).forEach((hypothesis) => {
-    const row = evidenceElement('article', 'workspace-record');
-    const head = evidenceElement('div', 'record-head');
-    head.append(
-      evidenceElement('strong', 'mono', hypothesis.hypothesis_id),
-      evidenceElement('span', 'pill', hypothesis.state),
-      evidenceElement('span', 'muted', hypothesis.author || 'Unknown'),
-    );
-    row.append(
-      head,
-      evidenceElement('p', '', hypothesis.statement),
-      evidenceElement(
-        'div',
-        'muted',
-        `Updated ${hypothesis.updated_at || 'Unknown'} | Supporting ${hypothesis.supporting_evidence_count} | Contradicting ${hypothesis.contradicting_evidence_count}`,
-      ),
-    );
-    const open = evidenceElement('button', '', 'Open');
-    open.type = 'button';
-    open.addEventListener('click', () => {
-      showWebHypothesis(hypothesis.hypothesis_id).catch(showReasoningError);
-    });
-    row.append(open);
-    target.append(row);
-  });
-  if (!target.children.length) {
-    target.append(evidenceElement('div', 'muted', 'No analyst-authored hypotheses.'));
+  const payload = await reasoningGet(`${activeReasoningBase()}/hypotheses`);
+  if (!target?.isConnected) return;
+  const hypotheses = asArray(payload.hypotheses);
+  if (!hypotheses.length) {
+    target.replaceChildren(evidenceElement('p', 'muted', 'No analyst-authored hypotheses.'));
+    return;
   }
+  renderWorkbenchPages(target, hypotheses.length, (rows, start, end, restore) => {
+    for (const hypothesis of hypotheses.slice(start, end)) {
+      rows.append(renderHypothesisListRow(hypothesis, restore));
+    }
+  });
+}
+
+function renderHypothesisListRow(hypothesis, restore) {
+  const row = evidenceElement('article', 'workspace-record');
+  const head = evidenceElement('div', 'record-head');
+  head.append(
+    evidenceElement('strong', 'mono', hypothesis.hypothesis_id),
+    evidenceElement('span', 'pill', hypothesis.state),
+    evidenceElement('span', 'muted', hypothesis.author || 'Unknown'),
+  );
+  row.append(
+    head,
+    evidenceElement('p', '', hypothesis.statement),
+    evidenceElement(
+      'div',
+      'muted',
+      `Updated ${hypothesis.updated_at || 'Unknown'} | Supporting ${hypothesis.supporting_evidence_count} | Contradicting ${hypothesis.contradicting_evidence_count}`,
+    ),
+  );
+  const open = evidenceElement('button', '', 'Open');
+  open.type = 'button';
+  open.addEventListener('click', () => {
+    showWebHypothesis(hypothesis.hypothesis_id, () => restore(open)).catch(showReasoningError);
+  });
+  row.append(open);
+  return row;
 }
 
 function renderReasoningEvidence(reference, relationship, hypothesisId) {
@@ -1437,13 +1442,23 @@ function renderReasoningEvidence(reference, relationship, hypothesisId) {
   return row;
 }
 
-async function showWebHypothesis(hypothesisId) {
+function openReasoningDetail(target, onBack, label) {
+  target.replaceChildren();
+  if (!onBack) return;
+  const back = evidenceElement('button', '', label);
+  back.type = 'button';
+  back.addEventListener('click', onBack);
+  target.append(back);
+  back.focus();
+}
+
+async function showWebHypothesis(hypothesisId, onBack = null) {
+  const target = $('#reasoningWorkspace');
   const payload = await reasoningGet(
     `${activeReasoningBase()}/hypotheses/${encodeURIComponent(hypothesisId)}`,
   );
-  const target = $('#reasoningWorkspace');
-  if (!target) return;
-  target.replaceChildren();
+  if (!target?.isConnected) return;
+  openReasoningDetail(target, onBack, 'Back to hypotheses');
   const hypothesis = payload.hypothesis;
   const detail = evidenceElement('article', 'workspace-record reasoning-detail');
   detail.append(
@@ -1649,36 +1664,38 @@ function renderWebDecision(decision) {
 }
 
 async function listWebDecisions() {
-  const payload = await reasoningGet(
-    `${activeReasoningBase()}/reasoning/decisions`,
-  );
   const target = $('#reasoningWorkspace');
-  if (!target) return;
-  target.replaceChildren();
-  for (const summary of asArray(payload.decisions)) {
-    const row = evidenceElement("article", "workspace-record");
-    row.append(
-      evidenceElement("strong", "mono", summary.decision_id),
-      evidenceElement("span", "pill", summary.decision_type),
-      evidenceElement("div", "", "Outcome: " + summary.outcome),
-      evidenceElement("p", "", summary.rationale_summary),
-      evidenceElement("div", "muted", (summary.author || "Unknown") + " | " + (summary.decided_at || "Unknown")),
-      evidenceElement("div", "muted", "Hypotheses: " + summary.related_hypothesis_count + " | Evidence: " + summary.related_evidence_count),
-    );
-    const details = evidenceElement("button", "", "View Details");
-    details.type = "button";
-    details.addEventListener("click", async () => {
-      const detail = await reasoningGet(
-        activeReasoningBase() + "/reasoning/decisions/" + encodeURIComponent(summary.decision_id),
-      );
-      target.replaceChildren(renderWebDecision(detail.decision));
-    });
-    row.append(details);
-    target.append(row);
+  const payload = await reasoningGet(`${activeReasoningBase()}/reasoning/decisions`);
+  if (!target?.isConnected) return;
+  const decisions = asArray(payload.decisions);
+  if (!decisions.length) {
+    target.replaceChildren(evidenceElement('p', 'muted', 'No analyst decisions.'));
+    return;
   }
-  if (!target.children.length) {
-    target.append(evidenceElement('div', 'muted', 'No analyst decisions.'));
-  }
+  renderWorkbenchPages(target, decisions.length, (rows, start, end, restore) => {
+    for (const decision of decisions.slice(start, end)) {
+      rows.append(renderDecisionListRow(decision, restore));
+    }
+  });
+}
+
+function renderDecisionListRow(summary, restore) {
+  const row = evidenceElement("article", "workspace-record");
+  row.append(
+    evidenceElement("strong", "mono", summary.decision_id),
+    evidenceElement("span", "pill", summary.decision_type),
+    evidenceElement("div", "", "Outcome: " + summary.outcome),
+    evidenceElement("p", "", summary.rationale_summary),
+    evidenceElement("div", "muted", (summary.author || "Unknown") + " | " + (summary.decided_at || "Unknown")),
+    evidenceElement("div", "muted", "Hypotheses: " + summary.related_hypothesis_count + " | Evidence: " + summary.related_evidence_count),
+  );
+  const details = evidenceElement("button", "", "View Details");
+  details.type = 'button';
+  details.addEventListener('click', () => {
+    showQueryDecision(summary.decision_id, () => restore(details)).catch(showReasoningError);
+  });
+  row.append(details);
+  return row;
 }
 
 async function recordWebDecision() {
