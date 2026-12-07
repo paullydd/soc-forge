@@ -331,28 +331,19 @@ function renderInvestigations() {
   detail.innerHTML = `
     <div class="case-brief">
       <header class="investigation-context-header">
-        <h2 title="${escapeHtml(metadata.title)}">${escapeHtml(metadata.title)}</h2>
+        <div class="investigation-title-row">
+          <h2 title="${escapeHtml(metadata.title)}">${escapeHtml(metadata.title)}</h2>
+          <span class="pill investigation-status">${escapeHtml(metadata.status)}</span>
+        </div>
         <div class="investigation-context-line">
           <span class="technical-id investigation-context-case" title="${escapeHtml(caseIds.join(', '))}">Case: ${escapeHtml(caseLabel)}</span>
           <span>Source analysis: ${sourceAvailable ? 'Available' : 'Unavailable'}</span>
         </div>
       </header>
-      <div class="investigation-header">
-        <div class="workspace-heading">
-          <div>
-            <div class="technical-id investigation-id">${escapeHtml(investigation.investigation_id)}</div>
-            <div class="pill-row">
-              <span class="pill investigation-status">${escapeHtml(metadata.status)}</span>
-              <span class="muted">Owner: ${escapeHtml(metadata.owner || 'Unassigned')}</span>
-              <span class="technical-id muted">Revision ${escapeHtml(revision)}</span>
-            </div>
-          </div>
-          <button id="deleteInvestigationButton" class="danger-button" type="button">Delete Workspace</button>
-        </div>
-        <div class="investigation-header-meta">
-          <span>Created <strong class="technical-id" title="${escapeHtml(metadata.created_at)}">${escapeHtml(formatUtcTimestamp(metadata.created_at, 'Unknown'))}</strong></span>
-          <span>Updated <strong class="technical-id" title="${escapeHtml(metadata.updated_at)}">${escapeHtml(formatUtcTimestamp(metadata.updated_at, 'Unknown'))}</strong></span>
-        </div>
+      <div class="pill-row investigation-header">
+        <span class="technical-id investigation-id">${escapeHtml(investigation.investigation_id)}</span>
+        <span class="muted">Owner: ${escapeHtml(metadata.owner || 'Unassigned')}</span>
+        <span class="technical-id muted">Revision ${escapeHtml(revision)}</span>
       </div>
       <div class="investigation-tabs" role="tablist" aria-label="Investigation workspace">
         <button type="button" role="tab" data-investigation-tab="summary">Summary</button>
@@ -362,25 +353,6 @@ function renderInvestigations() {
         <button type="button" role="tab" data-investigation-tab="response">Response</button>
         <button type="button" role="tab" data-investigation-tab="handoff">Handoff</button>
       </div>
-      <div class="investigation-context-strip" data-investigation-tab-panel="summary">
-        <span>Source Analysis <strong class="technical-id">${escapeHtml(investigation.analysis_id)}</strong></span>
-        <span>Related Cases <strong class="technical-id">${escapeHtml(caseIds.join(', ') || 'None')}</strong></span>
-      </div>
-      <section class="brief-section source-analysis-section" data-investigation-tab-panel="summary">
-        <div class="panel-head">
-          <h3>Source Analysis</h3>
-          <span id="sourceAnalysisAvailability" class="pill">${sourceAvailable ? 'Available' : 'Unavailable'}</span>
-        </div>
-        <p id="sourceAnalysisStatus" class="muted">${sourceAvailable
-          ? 'Available in current server session'
-          : 'Unavailable in current server session'}</p>
-        ${sourceAvailable
-          ? ''
-          : '<button id="loadSourceAnalysisButton" type="button">Load Source Analysis</button>'}
-      </section>
-      <section class="brief-section investigation-summary-section" data-investigation-tab-panel="summary">
-        <div id="investigationSummary" class="workspace-records"></div>
-      </section>
       <div class="workspace-actions" data-investigation-tab-panel="summary">
         <button id="assignOwnerButton" type="button">Assign Owner</button>
         <button id="clearOwnerButton" type="button">Clear Owner</button>
@@ -390,6 +362,32 @@ function renderInvestigations() {
         <button id="addAnnotationButton" type="button">Add Annotation</button>
       </div>
       <div id="investigationEditForm" data-investigation-tab-panel="summary"></div>
+      <section class="brief-section investigation-summary-section" data-investigation-tab-panel="summary">
+        <div id="investigationSummary" class="workspace-records"></div>
+      </section>
+      <details class="workspace-record summary-disclosure" data-investigation-tab-panel="summary">
+        <summary>Source Analysis <span id="sourceAnalysisAvailability" class="badge">${sourceAvailable ? 'Available' : 'Unavailable'}</span></summary>
+        <div class="investigation-context-strip">
+          <span>Analysis ID <strong class="technical-id">${escapeHtml(investigation.analysis_id)}</strong></span>
+          <span>Related Cases <strong class="technical-id">${escapeHtml(caseIds.join(', ') || 'None')}</strong></span>
+        </div>
+        <p id="sourceAnalysisStatus" class="muted" role="status">${sourceAvailable
+          ? 'Available in current server session'
+          : 'Unavailable in current server session'}</p>
+        ${sourceAvailable
+          ? ''
+          : '<button id="loadSourceAnalysisButton" type="button">Load Source Analysis</button>'}
+      </details>
+      <details class="workspace-record summary-disclosure" data-investigation-tab-panel="summary">
+        <summary>Workspace Details</summary>
+        <div class="investigation-header-meta">
+          <span>Created <strong class="technical-id" title="${escapeHtml(metadata.created_at)}">${escapeHtml(formatUtcTimestamp(metadata.created_at, 'Unknown'))}</strong></span>
+          <span>Updated <strong class="technical-id" title="${escapeHtml(metadata.updated_at)}">${escapeHtml(formatUtcTimestamp(metadata.updated_at, 'Unknown'))}</strong></span>
+        </div>
+        <div class="workspace-actions">
+          <button id="deleteInvestigationButton" class="danger-button" type="button">Delete Workspace</button>
+        </div>
+      </details>
       <section class="brief-section handoff-section" data-investigation-tab-panel="handoff">
         <div class="panel-head">
           <h3>Investigation Handoff</h3>
@@ -614,7 +612,12 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
       if (state.activeInvestigation !== current || !button.isConnected) return;
       renderInvestigations();
       const updated = $('#sourceAnalysisStatus');
-      if (updated) updated.textContent = payload.message;
+      if (updated) {
+        const disclosure = updated.closest('details');
+        disclosure.open = true;
+        disclosure.querySelector('summary').focus();
+        updated.textContent = payload.message;
+      }
     }).catch((error) => {
       button.disabled = false;
       if (status) status.textContent = error.message;
