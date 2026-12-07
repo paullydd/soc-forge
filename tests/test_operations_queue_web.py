@@ -427,8 +427,7 @@ def test_web_operations_contract_uses_safe_dom_and_existing_source_workflows():
     assert "openInvestigation(item.investigation_id)" in source
     assert "await openResponseAction(item.source_id)" in source
     assert "openFinding(item.source_id, item.investigation_id)" in source
-    assert "async function openFinding(findingId, investigationId = null)" in findings_source
-    assert "findingBase(investigationId)" in findings_source
+    assert "${findingBase(investigationId)}/${encodeURIComponent(findingId)}" in findings_source
     assert "items.forEach((item, index)" in source
     assert "items.sort" not in source
     assert "innerHTML" not in findings_source

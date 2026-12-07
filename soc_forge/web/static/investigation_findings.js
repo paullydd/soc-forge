@@ -68,7 +68,7 @@ function renderFindingCounts(counts) {
   });
 }
 
-function renderFindingListCard(target, finding) {
+function renderFindingListCard(finding, restore) {
   const card = findingNode('article', null, 'workspace-record finding-lifecycle-record');
   const heading = findingNode('div', null, 'finding-lifecycle-head');
   heading.appendChild(findingNode('strong', `${finding.finding_id}: ${finding.title}`));
@@ -79,42 +79,53 @@ function renderFindingListCard(target, finding) {
   ));
   card.appendChild(heading);
   card.appendChild(findingNode('p', `${finding.status} | analyst confidence: ${finding.confidence} | ${finding.author}`));
-  card.appendChild(findingNode('p', `Updated: ${finding.updated_at}`));
-  card.appendChild(findingNode('p', `Basis: ${finding.evidence_ids.length} evidence, ${finding.hypothesis_ids.length} hypotheses, ${finding.decision_ids.length} decisions`));
   const open = findingNode('button', 'Open Finding');
   open.type = 'button';
-  open.addEventListener('click', () => openFinding(finding.finding_id).catch((error) => findingMessage(error.message, true)));
+  open.addEventListener('click', () => {
+    openFinding(finding.finding_id, null, () => restore(open))
+      .catch((error) => findingMessage(error.message, true));
+  });
   card.appendChild(open);
-  target.appendChild(card);
+  return card;
 }
 
 async function listFindings() {
-  await loadFindings();
   const target = document.querySelector('#findingWorkspace');
-  target.replaceChildren();
-  const controls = findingNode('div', null, 'workspace-actions');
-  const activeButton = findingNode('button', 'View Active');
-  const historyButton = findingNode('button', 'View History');
-  activeButton.type = historyButton.type = 'button';
-  controls.appendChild(activeButton);
-  controls.appendChild(historyButton);
-  target.appendChild(controls);
-  const renderGroup = (lifecycle) => {
-    Array.from(target.querySelectorAll('.finding-lifecycle-record')).forEach((item) => item.remove());
-    state.findings.findings.filter((item) => item.lifecycle_state === lifecycle).forEach((finding) => renderFindingListCard(target, finding));
-    if (!state.findings.findings.some((item) => item.lifecycle_state === lifecycle)) {
-      const empty = findingNode('p', lifecycle === 'active' ? 'No active findings.' : 'No superseded findings.', 'finding-lifecycle-record');
-      target.appendChild(empty);
-    }
-  };
-  activeButton.addEventListener('click', () => renderGroup('active'));
-  historyButton.addEventListener('click', () => renderGroup('superseded'));
+  await loadFindings();
+  if (!target?.isConnected) return;
   const findings = state.findings.findings;
-  if (!findings.length) {
-    target.appendChild(findingNode('p', 'No analyst-authored findings.'));
-    return;
+  const active = findings.filter((item) => item.lifecycle_state === 'active');
+  const historical = findings.filter((item) => item.lifecycle_state === 'superseded');
+  const controls = findingNode('div', null, 'workspace-actions');
+  const activeButton = findingNode('button', `View Active (${active.length})`);
+  const historyButton = findingNode('button', `View History (${historical.length})`);
+  activeButton.type = historyButton.type = 'button';
+  controls.append(activeButton, historyButton);
+  const results = findingNode('div', null, 'workspace-records');
+  target.replaceChildren(controls, results);
+
+  function renderGroup(showHistory) {
+    activeButton.setAttribute('aria-pressed', String(!showHistory));
+    historyButton.setAttribute('aria-pressed', String(showHistory));
+    const group = showHistory ? historical : active;
+    if (!group.length) {
+      const message = showHistory ? 'No superseded findings.' : 'No active findings.';
+      results.replaceChildren(findingNode('p', message, 'muted'));
+      return;
+    }
+    renderWorkbenchPages(results, group.length, (rows, start, end, restore) => {
+      for (const finding of group.slice(start, end)) {
+        rows.append(renderFindingListCard(finding, (trigger) => {
+          target.replaceChildren(controls, results);
+          restore(trigger);
+        }));
+      }
+    });
   }
-  findings.filter((item) => item.lifecycle_state === 'active').forEach((finding) => renderFindingListCard(target, finding));
+
+  activeButton.addEventListener('click', () => renderGroup(false));
+  historyButton.addEventListener('click', () => renderGroup(true));
+  renderGroup(false);
 }
 
 function findingTextInput(form, label, name, value, multiline) {
@@ -240,13 +251,21 @@ function renderSupersedeFindingForm(finding) {
   target.appendChild(form);
 }
 
-async function openFinding(findingId, investigationId = null) {
+async function openFinding(findingId, investigationId = null, onBack = null) {
+  const target = document.querySelector('#findingWorkspace');
   const payload = await investigationRequest(
     'GET', `${findingBase(investigationId)}/${encodeURIComponent(findingId)}`,
   );
+  if (!target?.isConnected) return;
   const finding = payload.finding;
-  const target = document.querySelector('#findingWorkspace');
   target.replaceChildren();
+  if (onBack) {
+    const back = findingNode('button', 'Back to findings');
+    back.type = 'button';
+    back.addEventListener('click', onBack);
+    target.appendChild(back);
+    back.focus();
+  }
   const detail = findingNode('article', null, 'workspace-record');
   detail.appendChild(findingNode('h3', 'ANALYST-AUTHORED FINDING'));
   detail.appendChild(findingNode('p', 'Confidence reflects analyst assessment and does not represent machine certainty.'));
