@@ -1,4 +1,4 @@
-const timelinePageSize = 15;
+const workbenchPageSize = 15;
 const timelineRequests = new WeakMap();
 const queryWorkbench = { filters: {}, revision: null };
 const queryFilterFields = [
@@ -179,6 +179,19 @@ function renderQueryTimeline(payload, target) {
     return;
   }
 
+  renderWorkbenchPages(target, entries.length, (rows, start, end, restore) => {
+    for (let index = start; index < end; index += 1) {
+      const untimed = index >= timed.length;
+      if (index === start || index === timed.length) {
+        rows.append(queryNode('h4', '', untimed ? 'Untimed Investigation Context' : 'Chronological Activity'));
+      }
+      const row = queryTimelineRow(entries[index], untimed, '#workbenchContent', () => restore(row));
+      rows.append(row);
+    }
+  });
+}
+
+function renderWorkbenchPages(target, length, renderRows) {
   const rows = queryNode('div');
   const controls = queryNode('div', 'workspace-actions');
   const previous = queryNode('button', '', 'Previous page');
@@ -188,25 +201,20 @@ function renderQueryTimeline(payload, target) {
   count.setAttribute('role', 'status');
   count.tabIndex = -1;
   controls.append(previous, count, next);
-  const pageCount = Math.ceil(entries.length / timelinePageSize);
+  const pageCount = Math.ceil(length / workbenchPageSize);
   let page = 0;
 
+  function restore(trigger) {
+    target.replaceChildren(controls, rows);
+    trigger.focus();
+  }
+
   function renderPage() {
-    const start = page * timelinePageSize;
-    const end = Math.min(start + timelinePageSize, entries.length);
+    const start = page * workbenchPageSize;
+    const end = Math.min(start + workbenchPageSize, length);
     rows.replaceChildren();
-    for (let index = start; index < end; index += 1) {
-      const untimed = index >= timed.length;
-      if (index === start || index === timed.length) {
-        rows.append(queryNode('h4', '', untimed ? 'Untimed Investigation Context' : 'Chronological Activity'));
-      }
-      const row = queryTimelineRow(entries[index], untimed, '#workbenchContent', () => {
-        target.replaceChildren(controls, rows);
-        row.focus();
-      });
-      rows.append(row);
-    }
-    count.textContent = `Showing ${start + 1}–${end} of ${entries.length}`;
+    renderRows(rows, start, end, restore);
+    count.textContent = `Showing ${start + 1}–${end} of ${length}`;
     previous.disabled = page === 0;
     next.disabled = page === pageCount - 1;
   }
@@ -250,7 +258,8 @@ async function openQueryEntry(entryId, targetSelector, onBack = null) {
   if (!target.isConnected || timelineRequests.get(target) !== request) return;
   target.replaceChildren(queryNode('h4', '', 'Timeline Entry Details'));
   if (onBack) {
-    const back = queryNode('button', '', 'Back to timeline');
+    const back = queryNode('button', '',
+      targetSelector === '#workbenchPivotContent' ? 'Back to pivot results' : 'Back to timeline');
     back.type = 'button';
     back.addEventListener('click', onBack);
     target.prepend(back);
@@ -335,8 +344,12 @@ async function browseQueryEntities(type = '') {
 async function openQueryPivot(entity, fromRelationships = false) {
   const target = $('#workbenchPivotContent');
   const root = `${queryBase()}/entities/${encodeURIComponent(entity.entity_id)}`;
-  const categories = ['events', 'alerts', 'cases', 'evidence', 'hypotheses', 'related', 'timeline'];
-  const payloads = await Promise.all(categories.map((name) => queryGet(`${root}/${name}`)));
+  const categories = [
+    ['events', 'Events'], ['alerts', 'Alerts'], ['cases', 'Cases'],
+    ['evidence', 'Evidence'], ['hypotheses', 'Hypotheses'],
+    ['related', 'Related Entities'], ['timeline', 'Timeline'],
+  ];
+  const payloads = await Promise.all(categories.map(([name]) => queryGet(`${root}/${name}`)));
   if (!target?.isConnected) return;
   const back = $('#returnToCaseRelationshipsButton');
   back.hidden = !fromRelationships;
@@ -344,43 +357,76 @@ async function openQueryPivot(entity, fromRelationships = false) {
     showTimelineTool('pivot');
     back.focus();
   }
-  target.replaceChildren(queryNode('h4', '', `${entity.entity_type}: ${entity.display_value}`));
-  categories.forEach((category, index) => {
+  const heading = queryNode('h4', '', `${entity.entity_type}: ${entity.display_value}`);
+  const select = queryNode('select');
+  const label = queryNode('label', 'workbench-filter', 'Result category');
+  label.append(select);
+  const results = queryNode('div');
+  const groups = categories.map(([name, title], index) => {
     const payload = payloads[index];
-    target.append(queryNode('h5', '', category === 'related' ? 'Observed Relationships' : category));
-    if (category === 'timeline') {
-      asArray(payload.timed_entries).forEach((entry) => target.append(queryTimelineRow(entry, false, '#workbenchPivotContent')));
-      asArray(payload.untimed_entries).forEach((entry) => target.append(queryTimelineRow(entry, true, '#workbenchPivotContent')));
+    const timed = name === 'timeline' ? asArray(payload.timed_entries) : [];
+    const items = name === 'timeline'
+      ? timed.concat(asArray(payload.untimed_entries))
+      : asArray(name === 'related' ? payload.relationships : payload.matches);
+    select.append(queryNode('option', '', `${title} (${items.length})`));
+    return { name, items, timedCount: timed.length };
+  });
+
+  function renderCategory() {
+    const { name, items, timedCount } = groups[select.selectedIndex];
+    if (!items.length) {
+      results.replaceChildren(queryNode('p', 'muted', 'No results in this category.'));
       return;
     }
-    const items = category === 'related' ? payload.relationships : payload.matches;
-    asArray(items).forEach((item) => {
-      const row = queryNode('div', 'workbench-pivot-row');
-      const identity = category === 'related'
-        ? `${item.entity.entity_type}: ${item.entity.display_value}`
-        : `${item.source_type}: ${item.source_id}`;
-      row.append(queryNode('strong', '', identity), queryNode('span', '', `Reason: ${item.relationship_reason}`));
-      if (item.evidence_classification) row.append(queryNode('span', 'pill', `Analyst evidence: ${item.evidence_classification}`));
-      if (item.evidence_id) {
-        const evidence = queryNode('button', '', 'View Evidence');
-        evidence.addEventListener('click', () => {
-          inspectQueryEvidence(item.evidence_id, '#workbenchPivotContent').catch(showQueryError);
-        });
-        row.append(evidence);
+    renderWorkbenchPages(results, items.length, (rows, start, end) => {
+      for (let index = start; index < end; index += 1) {
+        const item = items[index];
+        if (name === 'timeline') {
+          const row = queryTimelineRow(item, index >= timedCount, '#workbenchPivotContent', () => {
+            target.replaceChildren(heading, label, results);
+            row.focus();
+          });
+          rows.append(row);
+        } else {
+          rows.append(renderPivotMatch(item, name));
+        }
       }
-      asArray(item.hypothesis_overlays).forEach((overlay) => {
-        const hypothesis = queryNode('button', '', `Hypothesis ${overlay.hypothesis_id}: ${overlay.relationship} (${overlay.state})`);
-        hypothesis.addEventListener('click', () => showWebHypothesis(overlay.hypothesis_id).catch(showReasoningError));
-        row.append(hypothesis);
-      });
-      asArray(item.decision_overlays).forEach((overlay) => {
-        const decision = queryNode('button', '', `Decision ${overlay.decision_id}: ${overlay.decision_type}`);
-        decision.addEventListener('click', () => showQueryDecision(overlay.decision_id).catch(showReasoningError));
-        row.append(decision);
-      });
-      target.append(row);
     });
+  }
+
+  const firstNonempty = groups.findIndex((group) => group.items.length);
+  select.selectedIndex = Math.max(0, firstNonempty);
+  select.addEventListener('change', renderCategory);
+  target.replaceChildren(heading, label, results);
+  renderCategory();
+  if (!fromRelationships) select.focus();
+}
+
+function renderPivotMatch(item, category) {
+  const row = queryNode('div', 'workbench-pivot-row');
+  const identity = category === 'related'
+    ? `${item.entity.entity_type}: ${item.entity.display_value}`
+    : `${item.source_type}: ${item.source_id}`;
+  row.append(queryNode('strong', '', identity), queryNode('span', '', `Reason: ${item.relationship_reason}`));
+  if (item.evidence_classification) row.append(queryNode('span', 'pill', `Analyst evidence: ${item.evidence_classification}`));
+  if (item.evidence_id) {
+    const evidence = queryNode('button', '', 'View Evidence');
+    evidence.addEventListener('click', () => {
+      inspectQueryEvidence(item.evidence_id, '#workbenchPivotContent').catch(showQueryError);
+    });
+    row.append(evidence);
+  }
+  asArray(item.hypothesis_overlays).forEach((overlay) => {
+    const hypothesis = queryNode('button', '', `Hypothesis ${overlay.hypothesis_id}: ${overlay.relationship} (${overlay.state})`);
+    hypothesis.addEventListener('click', () => showWebHypothesis(overlay.hypothesis_id).catch(showReasoningError));
+    row.append(hypothesis);
   });
+  asArray(item.decision_overlays).forEach((overlay) => {
+    const decision = queryNode('button', '', `Decision ${overlay.decision_id}: ${overlay.decision_type}`);
+    decision.addEventListener('click', () => showQueryDecision(overlay.decision_id).catch(showReasoningError));
+    row.append(decision);
+  });
+  return row;
 }
 
 async function inspectQueryEvidence(evidenceId, targetSelector) {
