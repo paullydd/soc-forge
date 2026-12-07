@@ -221,33 +221,34 @@ function renderResponseActionDetail(target, payload, onBack) {
   ].forEach(([label, value]) => detail.append(responseNode('p', `${label}: ${value}`)));
   detail.append(responseNode('p', 'RESPONSE ACTIONS RECORD ANALYST-CONTROLLED WORK. SOC-FORGE DOES NOT EXECUTE THIS ACTION.', 'evidence-warning'));
   const controls = responseNode('div', undefined, 'workspace-actions');
+  const transitionForm = responseNode('div');
+  transitionForm.id = 'responseTransitionForm';
   validResponseTransitions(action.status).forEach(([targetStatus, label]) => {
     const button = responseNode('button', label);
     button.type = 'button';
-    button.addEventListener('click', async () => {
-      const author = window.prompt('Analyst/author');
-      if (author === null) return;
-      const rationale = window.prompt('Transition rationale');
-      if (rationale === null) return;
-      try {
+    button.addEventListener('click', () => {
+      showAnalystForm(transitionForm, button, label, [
+        { name: 'author', label: 'Analyst/author' },
+        { name: 'rationale', label: 'Transition rationale', multiline: true },
+      ], async ({ author, rationale }) => {
+        const current = state.activeInvestigation;
         const updated = await investigationRequest(
           'POST', `${responseBase()}/${encodeURIComponent(action.action_id)}/transition`,
-          { target_status: targetStatus, author, rationale, expected_revision: state.activeInvestigation.revision },
+          { target_status: targetStatus, author, rationale, expected_revision: current.revision },
         );
+        if (state.activeInvestigation !== current) return;
         state.activeInvestigation = updated;
         await loadInvestigationSummaries();
         await loadResponseActions();
-        if (!await openResponseAction(action.action_id, onBack)) return;
+        if (state.activeInvestigation !== updated || !await openResponseAction(action.action_id, onBack)) return;
         renderResponseActionCounts(state.responseActions.counts);
         responseMessage(`Action moved from ${updated.transition.from_status} to ${updated.transition.to_status}.`);
-      } catch (error) {
-        responseMessage(error.message, true);
-      }
+      }, '#viewResponseActionsButton');
     });
     controls.append(button);
   });
   if (!controls.children.length) controls.append(responseNode('p', 'Lifecycle is read-only for this terminal action.', 'muted'));
-  target.append(detail, controls);
+  target.append(detail, controls, transitionForm);
   appendInvestigationRecords(target, 'Related Findings', payload.related_findings, (finding) => {
     const button = responseNode('button', `${finding.finding_id} | ${finding.lifecycle_state.toUpperCase()}`);
     button.type = 'button';

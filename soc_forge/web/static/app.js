@@ -7,7 +7,6 @@ const state = {
   evidenceSelections: null,
   evidenceFilter: "all",
   evidenceDraft: null,
-  investigationDraft: null,
   responseActions: null,
   operationsQueue: null,
   operationsFilter: "all",

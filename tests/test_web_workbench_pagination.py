@@ -450,3 +450,51 @@ def test_replacing_a_pending_panel_with_a_form_cancels_its_result():
   process.exitCode = 1;
 });
 """)
+
+
+def test_inline_analyst_form_keeps_values_after_failed_save_and_refocuses_trigger():
+    run_browser_script("""
+(async () => {
+  const state = global.state = {
+    activeInvestigation: { investigation: { investigation_id: 'INV-001' } },
+    investigationTab: 'response',
+  };
+  const mount = Object.assign(new Element('div'), { querySelector: () => null, closest: () => null });
+  const trigger = Object.assign(new Element('button'), { isConnected: true });
+  const submitted = [];
+  showAnalystForm(mount, trigger, 'Approve', [
+    { name: 'author', label: 'Analyst/author' },
+    { name: 'rationale', label: 'Transition rationale', multiline: true },
+  ], async (values) => {
+    submitted.push(values);
+    if (submitted.length === 1) throw new Error('Retry this save');
+  });
+  const [form] = mount.children;
+  form.isConnected = true;
+  form.remove = () => mount.replaceChildren();
+  const [, authorField, rationaleField, actions, status] = form.children;
+  const author = authorField.children[0];
+  const rationale = rationaleField.children[0];
+  const submit = () => form.listeners.get('submit')({ preventDefault() {} });
+
+  assert.equal(document.activeElement, author);
+  await submit();
+  assert.deepEqual(submitted, []);
+  author.value = 'Analyst';
+  rationale.value = 'Reviewed the evidence';
+  await submit();
+  assert.equal(status.textContent, 'Retry this save');
+  assert.equal(actions.children[0].disabled, false);
+  assert.equal(rationale.value, 'Reviewed the evidence');
+  await submit();
+  assert.deepEqual(submitted, [
+    { author: 'Analyst', rationale: 'Reviewed the evidence' },
+    { author: 'Analyst', rationale: 'Reviewed the evidence' },
+  ]);
+  assert.deepEqual(mount.children, []);
+  assert.equal(document.activeElement, trigger);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+""", source="investigations.js")

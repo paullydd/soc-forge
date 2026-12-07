@@ -172,6 +172,7 @@ async function updateActiveInvestigation(path, body, method = 'POST') {
     `/api/investigations/${encodeURIComponent(investigationId)}${path}`,
     { ...body, expected_revision: current.revision },
   );
+  if (state.activeInvestigation !== current) return;
   state.activeInvestigation = updated;
   await loadInvestigationSummaries();
   renderInvestigations();
@@ -380,6 +381,7 @@ function renderInvestigations() {
           : '<button id="changeStatusButton" type="button">Change Status</button>'}
         <button id="addAnnotationButton" type="button">Add Annotation</button>
       </div>
+      <div id="investigationEditForm" data-investigation-tab-panel="summary"></div>
       <section class="brief-section handoff-section" data-investigation-tab-panel="handoff">
         <div class="panel-head">
           <h3>Investigation Handoff</h3>
@@ -599,6 +601,80 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
   });
 }
 
+function showAnalystForm(mount, trigger, title, fields, submitValues, focusSelector) {
+  if (!mount || mount.querySelector('[aria-busy="true"]')) return;
+  const investigationId = state.activeInvestigation?.investigation?.investigation_id;
+  const tab = state.investigationTab;
+  const responseWorkspace = mount.closest('#responseActionWorkspace');
+  const form = evidenceElement('form', 'workspace-record evidence-selection-form');
+  form.append(evidenceElement('h4', '', title));
+  const inputs = fields.map(({ name, label, value, multiline, options }) => {
+    const input = evidenceElement(options ? 'select' : multiline ? 'textarea' : 'input');
+    if (multiline) input.rows = 4;
+    if (options) {
+      for (const [key, text] of options) {
+        const option = evidenceElement('option', '', text);
+        option.value = key;
+        input.append(option);
+      }
+    }
+    input.value = value || '';
+    evidenceFormField(form, label, input);
+    return [name, input];
+  });
+  const actions = evidenceElement('div', 'workspace-actions');
+  const save = evidenceElement('button', 'primary-button', 'Save');
+  save.type = 'submit';
+  const cancel = evidenceElement('button', '', 'Cancel');
+  cancel.type = 'button';
+  const status = evidenceElement('p', 'muted');
+  status.setAttribute('role', 'status');
+  actions.append(save, cancel);
+  form.append(actions, status);
+  mount.replaceChildren(form);
+  inputs[0][1].focus();
+
+  cancel.addEventListener('click', () => {
+    form.remove();
+    if (trigger.isConnected) trigger.focus();
+    else if (focusSelector) $(focusSelector)?.focus();
+  });
+  const isCurrent = () => state.activeInvestigation?.investigation?.investigation_id === investigationId
+    && state.investigationTab === tab;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (save.disabled || !isCurrent()) return;
+    const empty = inputs.find(([, input]) => !input.value.trim());
+    if (empty) {
+      status.textContent = 'Complete all fields before saving.';
+      empty[1].focus();
+      return;
+    }
+    const values = Object.fromEntries(inputs.map(([name, input]) => [name, input.value]));
+    save.disabled = cancel.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    status.textContent = 'Saving…';
+    try {
+      await submitValues(values);
+      if (!isCurrent()) return;
+      form.remove();
+      if (trigger.isConnected) trigger.focus();
+      else if (focusSelector) $(focusSelector)?.focus();
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (!form.isConnected) {
+        const currentMount = document.getElementById(mount.id)
+          || (responseWorkspace && $('#responseActionWorkspace'));
+        currentMount?.append(form);
+      }
+      status.textContent = error.message;
+    } finally {
+      save.disabled = cancel.disabled = false;
+      form.setAttribute('aria-busy', 'false');
+    }
+  });
+}
+
 function bindInvestigationActions(investigation) {
   const bind = (selector, handler) => {
     const element = $(selector);
@@ -608,48 +684,33 @@ function bindInvestigationActions(investigation) {
       });
     }
   };
-  bind('#assignOwnerButton', async () => {
-    const owner = window.prompt(
-      'Owner label',
-      investigation.metadata.owner || '',
-    );
-    if (owner === null) return;
-    await updateActiveInvestigation('/owner', { owner });
-  });
+  const form = (selector, title, fields, save) => {
+    const trigger = $(selector);
+    trigger?.addEventListener('click', () => {
+      showAnalystForm($('#investigationEditForm'), trigger, title, fields, save, selector);
+    });
+  };
+  form('#assignOwnerButton', 'Assign owner', [
+    { name: 'owner', label: 'Owner label', value: investigation.metadata.owner },
+  ], (values) => updateActiveInvestigation('/owner', values));
   bind('#clearOwnerButton', () =>
     updateActiveInvestigation('/owner', { owner: null }));
-  bind('#changeStatusButton', async () => {
-    const status = window.prompt(
-      'Target status: in_progress, escalated, or closed',
-    );
-    if (status === null) return;
-    await updateActiveInvestigation('/status', { status });
-  });
+  const transitions = {
+    open: [['in_progress', 'In progress'], ['closed', 'Closed']],
+    in_progress: [['escalated', 'Escalated'], ['closed', 'Closed']],
+    escalated: [['in_progress', 'In progress'], ['closed', 'Closed']],
+  };
+  form('#changeStatusButton', 'Change investigation status', [
+    { name: 'status', label: 'Target status',
+      options: [['', 'Choose a status'], ...(transitions[investigation.metadata.status] || [])] },
+  ], (values) => updateActiveInvestigation('/status', values));
   bind('#reopenInvestigationButton', () =>
     updateActiveInvestigation('/reopen', {}));
-  bind('#addAnnotationButton', async () => {
-    const draft = state.investigationDraft?.kind === 'annotation'
-      ? state.investigationDraft
-      : {};
-    const annotationId = window.prompt('Annotation ID', draft.annotation_id || '');
-    if (annotationId === null) return;
-    const author = window.prompt('Author label', draft.author || '');
-    if (author === null) return;
-    const text = window.prompt('Annotation text', draft.text || '');
-    if (text === null) return;
-    state.investigationDraft = {
-      kind: 'annotation',
-      annotation_id: annotationId,
-      author,
-      text,
-    };
-    await updateActiveInvestigation('/annotations', {
-      annotation_id: annotationId,
-      author,
-      text,
-    });
-    state.investigationDraft = null;
-  });
+  form('#addAnnotationButton', 'Add annotation', [
+    { name: 'annotation_id', label: 'Annotation ID' },
+    { name: 'author', label: 'Author label' },
+    { name: 'text', label: 'Annotation text', multiline: true },
+  ], (values) => updateActiveInvestigation('/annotations', values));
   bind('#deleteInvestigationButton', async () => {
     if (!window.confirm(
       `Delete workspace ${investigation.investigation_id}? Analysis artifacts will remain.`,
@@ -671,19 +732,11 @@ function bindAnnotationActions(container, investigation) {
     button.addEventListener('click', () => {
       const annotation = asArray(investigation.annotations)
         .find((item) => item.annotation_id === button.dataset.editAnnotation);
-      const text = window.prompt(
-        'Annotation text',
-        state.investigationDraft?.text || annotation?.body || '',
-      );
-      if (text === null) return;
-      state.investigationDraft = { kind: 'annotation', text };
-      updateActiveInvestigation(
-        `/annotations/${encodeURIComponent(button.dataset.editAnnotation)}`,
-        { text },
-        'PUT',
-      ).then(() => {
-        state.investigationDraft = null;
-      }).catch((error) => alert(error.message));
+      showAnalystForm($('#investigationEditForm'), button, 'Edit annotation', [
+        { name: 'text', label: 'Annotation text', value: annotation?.body, multiline: true },
+      ], (values) => updateActiveInvestigation(
+        `/annotations/${encodeURIComponent(button.dataset.editAnnotation)}`, values, 'PUT',
+      ), '#addAnnotationButton');
     });
   });
   container.querySelectorAll('[data-delete-annotation]').forEach((button) => {
