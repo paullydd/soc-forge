@@ -52,32 +52,44 @@ function responsePill(value, kind) {
   return responseNode('span', String(value).toUpperCase(), `pill response-${kind}-${value}`);
 }
 
-function renderResponseActionCard(target, action) {
+function renderResponseActionCard(action, restore) {
   const card = responseNode('article', undefined, 'workspace-record');
   const head = responseNode('div', undefined, 'record-head');
   head.append(responseNode('strong', action.action_id, 'mono'));
-  head.append(responsePill(action.status, 'status'));
+  let status = responsePill(action.status, 'status');
+  head.append(status);
   head.append(responsePill(action.priority, 'priority'));
   card.append(head);
   card.append(responseNode('h4', action.title));
   card.append(responseNode('p', `${action.action_type} | Owner: ${action.owner}`));
-  card.append(responseNode('p', `Updated: ${action.updated_at} | Findings: ${action.finding_ids.length}`, 'muted'));
   const button = responseNode('button', 'Open Action');
   button.type = 'button';
-  button.addEventListener('click', () => openResponseAction(action.action_id).catch((error) => responseMessage(error.message, true)));
+  button.addEventListener('click', () => {
+    openResponseAction(action.action_id, (current) => {
+      const updatedStatus = responsePill(current.status, 'status');
+      status.replaceWith(updatedStatus);
+      status = updatedStatus;
+      restore(button);
+      responseMessage('Response Actions');
+    }).catch((error) => responseMessage(error.message, true));
+  });
   card.append(button);
-  target.append(card);
+  return card;
 }
 
 async function listResponseActions() {
-  await loadResponseActions();
   const target = $('#responseActionWorkspace');
-  target.replaceChildren();
+  await loadResponseActions();
+  if (!target?.isConnected) return;
   const actions = state.responseActions?.actions || [];
   if (!actions.length) {
-    target.append(responseNode('p', 'No response actions recorded.', 'muted'));
+    target.replaceChildren(responseNode('p', 'No response actions recorded.', 'muted'));
   } else {
-    actions.forEach((action) => renderResponseActionCard(target, action));
+    renderWorkbenchPages(target, actions.length, (rows, start, end, restore) => {
+      for (const action of actions.slice(start, end)) {
+        rows.append(renderResponseActionCard(action, restore));
+      }
+    });
   }
   renderResponseActionCounts(state.responseActions?.counts);
   responseMessage('Response Actions');
@@ -169,13 +181,21 @@ function validResponseTransitions(status) {
   }[status] || [];
 }
 
-async function openResponseAction(actionId) {
+async function openResponseAction(actionId, onBack = null) {
+  const target = $('#responseActionWorkspace');
   const response = await fetch(`${responseBase()}/${encodeURIComponent(actionId)}`, { cache: 'no-store' });
   const payload = await response.json();
   if (!response.ok) throw new Error(investigationErrorMessage(payload, 'Unable to open response action'));
+  if (!target?.isConnected) return;
   const action = payload.action;
-  const target = $('#responseActionWorkspace');
   target.replaceChildren();
+  if (onBack) {
+    const back = responseNode('button', 'Back to actions');
+    back.type = 'button';
+    back.addEventListener('click', () => onBack(action));
+    target.append(back);
+    back.focus();
+  }
   const detail = responseNode('article', undefined, 'workspace-record');
   detail.append(responseNode('h3', `${action.action_id}: ${action.title}`));
   [
@@ -219,7 +239,7 @@ async function openResponseAction(actionId) {
         state.activeInvestigation = updated;
         await loadInvestigationSummaries();
         await loadResponseActions();
-        await openResponseAction(action.action_id);
+        await openResponseAction(action.action_id, onBack);
         renderResponseActionCounts(state.responseActions.counts);
         responseMessage(`Action moved from ${updated.transition.from_status} to ${updated.transition.to_status}.`);
       } catch (error) {
