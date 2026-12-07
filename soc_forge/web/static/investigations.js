@@ -610,42 +610,56 @@ function renderHandoffPayload(title, payload) {
   workspace.replaceChildren();
   status.textContent = title;
   const record = evidenceElement('article', 'workspace-record');
-  record.appendChild(evidenceElement('strong', null, title));
+  record.appendChild(evidenceElement('h4', null, title));
   Object.entries(payload).forEach(([key, value]) => {
     if (value === null || value === undefined) return;
+    const label = key.replaceAll('_', ' ');
+    if (Array.isArray(value) || typeof value === 'object') {
+      const field = evidenceElement('details', 'workspace-record');
+      const suffix = Array.isArray(value) ? ` (${value.length})` : '';
+      field.append(evidenceElement('summary', '', label + suffix));
+      field.open = Array.isArray(value) && value.length > 0
+        && ['warnings', 'missing_required_artifact_keys'].includes(key);
+      if (Array.isArray(value) && value.every((item) => item === null || typeof item !== 'object')) {
+        const list = evidenceElement('ul');
+        value.forEach((item) => list.append(evidenceElement('li', '', item)));
+        field.append(value.length ? list : evidenceElement('p', 'muted', 'None'));
+      } else {
+        field.append(evidenceElement('pre', 'technical-code handoff-structured-value', JSON.stringify(value, null, 2)));
+      }
+      record.append(field);
+      return;
+    }
     const row = evidenceElement('div', 'record-head');
-    row.appendChild(evidenceElement('span', 'muted', key.replaceAll('_', ' ')));
-    row.appendChild(evidenceElement(
-      'span',
-      Array.isArray(value) || typeof value === 'object' ? 'mono' : null,
-      Array.isArray(value) || typeof value === 'object'
-        ? JSON.stringify(value)
-        : value,
-    ));
+    row.append(
+      evidenceElement('span', 'muted', label),
+      evidenceElement('span', 'handoff-structured-value', value),
+    );
     record.appendChild(row);
   });
   workspace.appendChild(record);
 }
 
 function renderHandoffPreview(payload) {
-  renderHandoffPayload('Handoff Preview', payload);
+  const { findings, response_actions: responseActions, ...summary } = payload;
+  renderHandoffPayload('Handoff Preview', summary);
   const workspace = $('#handoffWorkspace');
   if (!workspace) return;
   if (payload.mode === 'offline') {
     const notice = evidenceElement('p', 'warning', '[OFFLINE] Source analysis unavailable. Durable investigation state remains exportable; analysis-derived timeline entries and source artifacts are unavailable.');
     workspace.prepend(notice);
   }
-  const section = evidenceElement('section', 'workspace-record');
-  section.appendChild(evidenceElement('strong', null, 'Analyst Findings'));
+  const section = evidenceElement('details', 'workspace-record');
+  section.appendChild(evidenceElement('summary', '', `Analyst Findings (${findings.length})`));
   section.appendChild(evidenceElement(
     'p',
     'muted',
     'Findings are analyst-authored conclusions. Confidence reflects analyst assessment, not machine certainty.',
   ));
-  if (!payload.findings.length) {
+  if (!findings.length) {
     section.appendChild(evidenceElement('p', null, 'No analyst-authored findings.'));
   }
-  payload.findings.forEach((finding) => {
+  renderHandoffRecords(section, findings, (finding) => {
     const item = evidenceElement('article', 'workspace-record');
     item.appendChild(evidenceElement('strong', null, `${finding.finding_id}: ${finding.title}`));
     item.appendChild(evidenceElement('p', null, `${finding.status} | Analyst confidence: ${finding.confidence}`));
@@ -657,23 +671,32 @@ function renderHandoffPreview(payload) {
     finding.limitations.forEach((value) => {
       item.appendChild(evidenceElement('p', 'muted', `Limitation: ${value}`));
     });
-    section.appendChild(item);
+    return item;
   });
   workspace.appendChild(section);
-  const actions = evidenceElement('section', 'workspace-record');
-  actions.appendChild(evidenceElement('strong', null, 'Response Actions'));
+  const actions = evidenceElement('details', 'workspace-record');
+  actions.appendChild(evidenceElement('summary', '', `Response Actions (${responseActions.length})`));
   actions.appendChild(evidenceElement('p', 'muted', 'Response Actions record analyst-controlled work and do not represent executed remediation.'));
-  if (!payload.response_actions.length) actions.appendChild(evidenceElement('p', null, 'No analyst-controlled Response Actions.'));
-  payload.response_actions.forEach((action) => {
+  if (!responseActions.length) actions.appendChild(evidenceElement('p', null, 'No analyst-controlled Response Actions.'));
+  renderHandoffRecords(actions, responseActions, (action) => {
     const item = evidenceElement('article', 'workspace-record');
     item.appendChild(evidenceElement('strong', null, `${action.action_id}: ${action.title}`));
     item.appendChild(evidenceElement('p', null, `${action.status} | ${action.priority} | ${action.action_type}`));
     item.appendChild(evidenceElement('p', null, `Owner: ${action.owner}`));
     item.appendChild(evidenceElement('p', 'muted', `Related Findings: ${action.finding_ids.join(', ')}`));
     item.appendChild(evidenceElement('p', 'muted', `Lifecycle transitions: ${action.transition_count}`));
-    actions.appendChild(item);
+    return item;
   });
   workspace.appendChild(actions);
+}
+
+function renderHandoffRecords(section, records, renderRecord) {
+  if (!records.length) return;
+  const list = evidenceElement('div', 'workspace-records');
+  section.append(list);
+  renderWorkbenchPages(list, records.length, (rows, start, end) => {
+    for (const record of records.slice(start, end)) rows.append(renderRecord(record));
+  });
 }
 
 async function handoffGet(action) {

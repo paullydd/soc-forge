@@ -125,6 +125,7 @@ ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); line-height: 1.55
 .workbench-detail-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .workbench-pivot-row { display: grid; gap: 5px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .workspace-records { display: grid; gap: 8px; margin-top: 10px; }
+.handoff-structured-value { overflow-wrap: anywhere; min-width: 0; }
 .workspace-record p { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .finding-lifecycle-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .finding-lifecycle-head strong { min-width: 0; overflow-wrap: anywhere; }
