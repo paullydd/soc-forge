@@ -762,8 +762,8 @@ button.command-metric:hover { background: var(--surface-interactive); border-col
 .detection-browser { display: grid; grid-template-columns: minmax(280px, .72fr) minmax(0, 1.28fr); gap: var(--space-4); align-items: start; }
 .detection-browser-list, .detection-detail { min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); }
 .detection-browser-list { max-height: 720px; overflow-y: auto; }
-.detection-browser-list.detection-alert-list { max-height: none; overflow: visible; }
-.detection-alert-list > .workspace-actions { padding: var(--space-2); }
+.detection-browser-list.detection-paged-list { max-height: none; overflow: visible; }
+.detection-paged-list > .workspace-actions { padding: var(--space-2); }
 .detection-detail { padding: var(--space-4); }
 .detection-detail > h4 { margin: var(--space-5) 0 var(--space-2); }
 .detection-detail-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: flex-start; }
