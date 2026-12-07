@@ -322,12 +322,27 @@ function renderInvestigations() {
           <span class="pill">Read Only</span>
         </div>
         <p class="muted">Canonical chronology and explainable entity relationships from the matching completed analysis.</p>
-        <div class="workspace-actions">
-          <button id="openTimelineWorkbenchButton" type="button">Open Timeline</button>
-          <button id="browseWorkbenchEntitiesButton" type="button">Browse Entities</button>
-          <button id="refreshWorkbenchButton" type="button">Refresh</button>
-        </div>
-        <section class="workbench-content" aria-labelledby="investigationReplayHeading">
+        <label class="workbench-filter" for="investigationTimelineTool">
+          Timeline tool
+          <select id="investigationTimelineTool">
+            <option value="timeline">Timeline</option>
+            <option value="replay">Replay</option>
+            <option value="relationships">Case Relationships</option>
+            <option value="pivot">Entity Pivot</option>
+          </select>
+        </label>
+        <div id="workbenchStaleWarning" class="evidence-warning"></div>
+        <div id="workbenchStatus" class="muted evidence-status" role="status"></div>
+        <section data-timeline-tool="timeline">
+          <div class="workspace-actions">
+            <button id="openTimelineWorkbenchButton" type="button">Open Timeline</button>
+            <button id="refreshWorkbenchButton" type="button">Refresh</button>
+          </div>
+          <div id="workbenchFilters"></div>
+          <div id="workbenchActiveFilters" class="pill-row"></div>
+          <div id="workbenchContent" class="workbench-content"></div>
+        </section>
+        <section class="workbench-content" data-timeline-tool="replay" hidden aria-labelledby="investigationReplayHeading">
           <h4 id="investigationReplayHeading">Investigation Replay</h4>
           <div class="workspace-actions">
             <button id="openInvestigationReplayButton" type="button">Open Replay</button>
@@ -336,7 +351,7 @@ function renderInvestigations() {
           </div>
           <div id="investigationReplayEvent" role="status" aria-atomic="true"></div>
         </section>
-        <section class="workbench-content" aria-labelledby="caseRelationshipsHeading">
+        <section class="workbench-content" data-timeline-tool="relationships" hidden aria-labelledby="caseRelationshipsHeading">
           <h4 id="caseRelationshipsHeading">Case Relationships</h4>
           <div class="workspace-actions">
             <button id="openCaseRelationshipsButton" type="button">Browse Case Relationships</button>
@@ -344,11 +359,13 @@ function renderInvestigations() {
           <p id="caseRelationshipsStatus" role="status"></p>
           <div id="caseRelationshipsContent"></div>
         </section>
-        <div id="workbenchStaleWarning" class="evidence-warning"></div>
-        <div id="workbenchStatus" class="muted evidence-status"></div>
-        <div id="workbenchFilters"></div>
-        <div id="workbenchActiveFilters" class="pill-row"></div>
-        <div id="workbenchContent" class="workbench-content"></div>
+        <section data-timeline-tool="pivot" hidden>
+          <div class="workspace-actions">
+            <button id="browseWorkbenchEntitiesButton" type="button">Browse Entities</button>
+            <button id="returnToCaseRelationshipsButton" type="button" hidden>Back to Case Relationships</button>
+          </div>
+          <div id="workbenchPivotContent" class="workbench-content"></div>
+        </section>
       </section>
       <section class="brief-section evidence-section" data-investigation-tab-panel="evidence">
         <div class="panel-head">
@@ -959,7 +976,7 @@ function renderEvidenceDetails(payload, targetSelector = '#evidenceWorkspace') {
         !payload.sensitive_values_included,
         targetSelector,
       ).catch(
-        targetSelector === '#workbenchContent' ? showQueryError : showEvidenceError,
+        ['#workbenchContent', '#workbenchPivotContent'].includes(targetSelector) ? showQueryError : showEvidenceError,
       );
     });
     panel.append(toggle);

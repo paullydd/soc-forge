@@ -490,9 +490,9 @@ def test_pivot_view_evidence_renders_and_reports_errors_in_workbench():
         / "investigations.js"
     ).read_text(encoding="utf-8")
 
-    assert "inspectQueryEvidence(item.evidence_id)" in query_source
-    assert "inspectEvidence(evidenceId, false, '#workbenchContent')" in query_source
+    assert "inspectQueryEvidence(item.evidence_id, '#workbenchPivotContent')" in query_source
+    assert "inspectEvidence(evidenceId, false, targetSelector)" in query_source
     assert "showQueryError(error)" in query_source
     assert "function renderEvidenceDetails(payload, targetSelector" in evidence_source
     assert "targetSelector = '#evidenceWorkspace'" in evidence_source
-    assert "targetSelector === '#workbenchContent' ? showQueryError" in evidence_source
+    assert "['#workbenchContent', '#workbenchPivotContent'].includes(targetSelector)" in evidence_source

@@ -60,7 +60,22 @@ function showQueryError(error) {
     : error.message;
 }
 
+function showTimelineTool(value) {
+  const selector = $('#investigationTimelineTool');
+  selector.value = value;
+  selector.closest('[data-investigation-tab-panel="timeline"]')
+    .querySelectorAll('[data-timeline-tool]').forEach((panel) => {
+      panel.hidden = panel.dataset.timelineTool !== value;
+    });
+}
+
 function bindInvestigationWorkbench() {
+  const selector = $('#investigationTimelineTool');
+  selector.addEventListener('change', () => showTimelineTool(selector.value));
+  $('#returnToCaseRelationshipsButton').addEventListener('click', () => {
+    showTimelineTool('relationships');
+    $('#caseRelationshipsContent select')?.focus();
+  });
   const actions = [
     ['#openTimelineWorkbenchButton', openQueryTimeline],
     ['#browseWorkbenchEntitiesButton', browseQueryEntities],
@@ -135,14 +150,14 @@ function renderActiveQueryFilters() {
 }
 
 async function openQueryTimeline() {
+  const target = $('#workbenchContent');
   renderActiveQueryFilters();
   const query = new URLSearchParams(queryWorkbench.filters).toString();
   const payload = await queryGet(`${queryBase()}/timeline${query ? `?${query}` : ''}`);
-  renderQueryTimeline(payload);
+  if (target?.isConnected) renderQueryTimeline(payload, target);
 }
 
-function renderQueryTimeline(payload) {
-  const target = $('#workbenchContent');
+function renderQueryTimeline(payload, target) {
   target.replaceChildren(queryNode('h4', '', 'Chronological Activity'));
   asArray(payload.timed_entries).forEach((entry) => target.append(queryTimelineRow(entry)));
   if (!asArray(payload.timed_entries).length) target.append(queryNode('div', 'muted', 'No timed entries.'));
@@ -151,7 +166,7 @@ function renderQueryTimeline(payload) {
   if (!asArray(payload.untimed_entries).length) target.append(queryNode('div', 'muted', 'No untimed entries.'));
 }
 
-function queryTimelineRow(entry, untimed = false) {
+function queryTimelineRow(entry, untimed = false, targetSelector = '#workbenchContent') {
   const row = queryNode('button', 'workbench-row');
   row.type = 'button';
   const sourceFiles = asArray(entry.source_files).length ? asArray(entry.source_files) : (entry.source_file ? [entry.source_file] : []);
@@ -164,13 +179,14 @@ function queryTimelineRow(entry, untimed = false) {
   if (entry.evidence_classification) row.append(queryNode('span', 'pill', `Analyst evidence: ${entry.evidence_classification}`));
   if (asArray(entry.hypothesis_overlays).length) row.append(queryNode('span', 'pill', 'Hypothesis overlay'));
   if (asArray(entry.sensitive_fields).length) row.append(queryNode('span', 'evidence-warning', 'Sensitive fields present'));
-  row.addEventListener('click', () => openQueryEntry(entry.entry_id).catch(showQueryError));
+  row.addEventListener('click', () => openQueryEntry(entry.entry_id, targetSelector).catch(showQueryError));
   return row;
 }
 
-async function openQueryEntry(entryId) {
+async function openQueryEntry(entryId, targetSelector) {
+  const target = $(targetSelector);
   const payload = await queryGet(`${queryBase()}/timeline/${encodeURIComponent(entryId)}`);
-  const target = $('#workbenchContent');
+  if (!target?.isConnected) return;
   target.replaceChildren(queryNode('h4', '', 'Timeline Entry Details'));
   const entry = payload.entry;
   const sourceFiles = asArray(entry.source_files).length ? asArray(entry.source_files) : (entry.source_file ? [entry.source_file] : []);
@@ -196,7 +212,7 @@ async function openQueryEntry(entryId) {
   if (payload.navigation.evidence_id) {
     const button = queryNode('button', '', 'View Evidence');
     button.addEventListener('click', () => {
-      inspectQueryEvidence(payload.navigation.evidence_id).catch(showQueryError);
+      inspectQueryEvidence(payload.navigation.evidence_id, targetSelector).catch(showQueryError);
     });
     actions.append(button);
   }
@@ -219,8 +235,10 @@ async function showQueryDecision(id) {
 }
 
 async function browseQueryEntities(type = '') {
+  const target = $('#workbenchPivotContent');
   const payload = await queryGet(`${queryBase()}/entities${type ? `?type=${encodeURIComponent(type)}` : ''}`);
-  const target = $('#workbenchContent');
+  if (!target?.isConnected) return;
+  $('#returnToCaseRelationshipsButton').hidden = true;
   target.replaceChildren(queryNode('h4', '', 'Normalized Entities'));
   const select = queryNode('select');
   ['', 'host', 'user', 'ip', 'process', 'service', 'rule', 'attack_technique', 'case', 'evidence', 'hypothesis'].forEach((value) => {
@@ -246,19 +264,25 @@ async function browseQueryEntities(type = '') {
   });
 }
 
-async function openQueryPivot(entity) {
-  const target = $('#workbenchContent');
+async function openQueryPivot(entity, fromRelationships = false) {
+  const target = $('#workbenchPivotContent');
   const root = `${queryBase()}/entities/${encodeURIComponent(entity.entity_id)}`;
   const categories = ['events', 'alerts', 'cases', 'evidence', 'hypotheses', 'related', 'timeline'];
   const payloads = await Promise.all(categories.map((name) => queryGet(`${root}/${name}`)));
   if (!target?.isConnected) return;
+  const back = $('#returnToCaseRelationshipsButton');
+  back.hidden = !fromRelationships;
+  if (fromRelationships) {
+    showTimelineTool('pivot');
+    back.focus();
+  }
   target.replaceChildren(queryNode('h4', '', `${entity.entity_type}: ${entity.display_value}`));
   categories.forEach((category, index) => {
     const payload = payloads[index];
     target.append(queryNode('h5', '', category === 'related' ? 'Observed Relationships' : category));
     if (category === 'timeline') {
-      asArray(payload.timed_entries).forEach((entry) => target.append(queryTimelineRow(entry)));
-      asArray(payload.untimed_entries).forEach((entry) => target.append(queryTimelineRow(entry, true)));
+      asArray(payload.timed_entries).forEach((entry) => target.append(queryTimelineRow(entry, false, '#workbenchPivotContent')));
+      asArray(payload.untimed_entries).forEach((entry) => target.append(queryTimelineRow(entry, true, '#workbenchPivotContent')));
       return;
     }
     const items = category === 'related' ? payload.relationships : payload.matches;
@@ -272,7 +296,7 @@ async function openQueryPivot(entity) {
       if (item.evidence_id) {
         const evidence = queryNode('button', '', 'View Evidence');
         evidence.addEventListener('click', () => {
-          inspectQueryEvidence(item.evidence_id).catch(showQueryError);
+          inspectQueryEvidence(item.evidence_id, '#workbenchPivotContent').catch(showQueryError);
         });
         row.append(evidence);
       }
@@ -291,8 +315,8 @@ async function openQueryPivot(entity) {
   });
 }
 
-async function inspectQueryEvidence(evidenceId) {
-  await inspectEvidence(evidenceId, false, '#workbenchContent');
+async function inspectQueryEvidence(evidenceId, targetSelector) {
+  await inspectEvidence(evidenceId, false, targetSelector);
 }
 
 async function refreshQueryWorkbench() {
@@ -423,8 +447,7 @@ function renderCaseRelationships(content, status, relationships) {
           const entity = await investigationRequest('GET', queryBase() + '/entities/'
             + encodeURIComponent(entityId));
           if (!button.isConnected) return;
-          await openQueryPivot(entity.entity);
-          if (button.isConnected) $('#workbenchContent')?.scrollIntoView({ block: 'start' });
+          await openQueryPivot(entity.entity, true);
         } catch (error) {
           if (button.isConnected) status.textContent = error.message;
         } finally {
