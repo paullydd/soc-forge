@@ -525,7 +525,8 @@ function renderCaseDetail(caseItem) {
   const guidance = asArray(quality.containment_guidance || caseItem.containment_guidance);
   const evidence = asArray(quality.key_evidence);
   const timeline = asArray(caseItem.timeline);
-  const evidenceMarkup = evidence.map((item) => `
+  const entities = renderEntityChips(caseItem);
+  const renderEvidenceRow = (item) => `
     <div class="evidence-row">
       <div class="evidence-head">
         <span class="pill mono">${escapeHtml(item.rule_id)}</span>
@@ -534,7 +535,7 @@ function renderCaseDetail(caseItem) {
       </div>
       <strong>${escapeHtml(item.title)}</strong>
       <p>${escapeHtml(item.why_it_matters)}</p>
-    </div>`).join('');
+    </div>`;
   $('#caseDetail').innerHTML = `
     <div class="case-brief">
       <div class="case-detail-hero">
@@ -542,7 +543,6 @@ function renderCaseDetail(caseItem) {
           <h2>${escapeHtml(caseItem.title)}</h2>
           <div class="pill-row" style="margin-top:10px;"><span class="pill mono">${escapeHtml(caseItem.case_id)}</span><span class="pill ${escapeHtml(severityClass(caseItem.severity))}">${escapeHtml(caseItem.severity)}</span><span class="pill">${escapeHtml(caseItem.status || 'New')}</span></div>
         </div>
-        ${renderEntityChips(caseItem)}
       </div>
       <div class="workspace-actions">
         <button id="createInvestigationButton" class="primary-button" type="button">Create Investigation</button>
@@ -550,6 +550,11 @@ function renderCaseDetail(caseItem) {
       <div id="caseInvestigationForm"></div>
       ${renderCaseStats(caseItem, quality)}
       <section class="brief-section"><h3>Executive Summary</h3><p class="summary-copy">${escapeHtml(quality.executive_summary || caseItem.summary || 'No executive summary available.')}</p></section>
+      ${entities ? `
+        <details class="brief-section summary-disclosure">
+          <summary>Affected Entities</summary>
+          ${entities}
+        </details>` : ''}
       <details class="brief-section summary-disclosure">
         <summary>Key Findings (${findings.length})</summary>
         ${renderInsightList(findings, 'No key findings generated.')}
@@ -560,13 +565,22 @@ function renderCaseDetail(caseItem) {
       </details>
       <details class="brief-section summary-disclosure">
         <summary>Key Evidence (${evidence.length})</summary>
-        <div class="evidence-list">${evidenceMarkup || '<div class="muted">No key evidence available.</div>'}</div>
+        <div id="caseDetailEvidence" class="evidence-list"></div>
       </details>
       <details class="brief-section summary-disclosure">
         <summary>Timeline (${timeline.length})</summary>
         <div id="caseDetailTimeline" class="timeline-list"></div>
       </details>
     </div>`;
+  const evidenceTarget = $('#caseDetailEvidence');
+  if (evidence.length) {
+    renderWorkbenchPages(evidenceTarget, evidence.length, (rows, start, end) => {
+      rows.classList.add('evidence-list');
+      rows.innerHTML = evidence.slice(start, end).map(renderEvidenceRow).join('');
+    });
+  } else {
+    evidenceTarget.append(queryNode('p', 'muted', 'No key evidence available.'));
+  }
   const timelineTarget = $('#caseDetailTimeline');
   if (timeline.length) {
     renderWorkbenchPages(timelineTarget, timeline.length, (rows, start, end) => {

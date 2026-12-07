@@ -87,12 +87,12 @@ h3 { font-size: 15px; }
 
 .case-brief { display: grid; gap: 16px; }
 .case-detail-hero { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
-.case-stat-grid { display: grid; grid-template-columns: repeat(5, minmax(90px, 1fr)); gap: 8px; }
+.case-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: 8px; }
 .case-stat-grid div { border: 1px solid var(--line); background: #12181f; border-radius: 8px; padding: 10px; }
 .case-stat-grid span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
 .case-stat-grid strong { display: block; margin-top: 5px; font-size: 18px; }
-.entity-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 420px; }
-.entity-chip { display: inline-flex; gap: 7px; align-items: center; border: 1px solid #36534f; background: #13221f; color: var(--text); border-radius: 999px; padding: 6px 9px; font-size: 12px; }
+.entity-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.entity-chip { display: inline-flex; gap: 7px; align-items: center; border: 1px solid #36534f; background: #13221f; color: var(--text); border-radius: 999px; padding: 6px 9px; font-size: 12px; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
 .entity-chip span { color: var(--accent); text-transform: uppercase; font-size: 10px; letter-spacing: 0.05em; }
 .brief-section { border-top: 1px solid var(--line); padding-top: 14px; }
 .brief-section:first-child { border-top: 0; padding-top: 0; }
@@ -102,7 +102,8 @@ ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); line-height: 1.55
 .insight-list, .evidence-list, .timeline-list { display: grid; gap: 8px; margin-top: 8px; }
 .insight-card, .evidence-row { background: #12181f; border: 1px solid var(--line); border-radius: 8px; }
 .insight-card { padding: 10px 12px; color: var(--muted); line-height: 1.45; }
-.evidence-row { padding: 12px; }
+.evidence-row { padding: 12px; overflow-wrap: anywhere; }
+.evidence-list > .workbench-page-rows { margin-top: 0; }
 .evidence-row p { margin: 6px 0 0; }
 .evidence-head, .timeline-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
 .timeline-item { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; border-left: 2px solid #36534f; padding: 0 0 14px 12px; }
@@ -198,11 +199,11 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
   .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
   .topbar, .toolbar, .scenario-control { flex-direction: column; align-items: stretch; }
   #searchInput { width: 100%; }
-  .metrics, .two-column, .split-layout, .brief-grid, .case-stat-grid, .graph-layout, .demo-steps { grid-template-columns: 1fr; }
+  .metrics, .two-column, .split-layout, .brief-grid, .graph-layout, .demo-steps { grid-template-columns: 1fr; }
   .demo-guide-head, .demo-guide-actions { flex-direction: column; align-items: stretch; }
   .case-detail-hero, .workspace-heading { flex-direction: column; }
   .workspace-metadata, .evidence-detail-grid { grid-template-columns: 1fr; }
-  .entity-chips, .graph-stat-row { justify-content: flex-start; max-width: none; }
+  .graph-stat-row { justify-content: flex-start; max-width: none; }
   .list-panel, .detail-panel { min-height: auto; }
 }
 
@@ -661,7 +662,7 @@ button[aria-pressed="true"] { border-color: var(--accent); background: #17332f; 
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric { border-left: 0; border-top: 1px solid var(--border-subtle); }
   .metric:nth-child(-n+2) { border-top: 0; }
-  .split-layout, .two-column, .brief-grid, .case-stat-grid, .graph-layout { grid-template-columns: 1fr; }
+  .split-layout, .two-column, .brief-grid, .graph-layout { grid-template-columns: 1fr; }
   .table-wrap { overflow-x: auto; }
   table { min-width: 680px; }
 }
@@ -925,7 +926,7 @@ details > summary { cursor: pointer; }
 @media (max-width: 560px) {
   .main { padding: var(--space-3); }
   .metrics, .command-metrics, .operations-metrics, .detection-overview-metrics,
-  .analysis-metrics, .information-metrics, .security-facts, .case-stat-grid,
+  .analysis-metrics, .information-metrics, .security-facts,
   .workspace-metadata, .summary-overview { grid-template-columns: 1fr; }
   .metric, .information-metric, .analysis-metric, .detection-metric, .security-fact {
     border-left: 0;
