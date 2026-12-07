@@ -206,6 +206,18 @@ class InvestigationQueryContext:
             raise AttributeError("InvestigationQueryContext is read-only")
         object.__setattr__(self, name, value)
 
+    def first_scoped_case(self) -> dict | None:
+        if not self.selected_case_ids:
+            return None
+        case_id = self.selected_case_ids[0]
+        for case in self.analysis.cases:
+            if not isinstance(case, dict):
+                continue
+            header = case.get("header") if isinstance(case.get("header"), dict) else {}
+            if str(case.get("case_id") or header.get("case_id") or "") == case_id:
+                return case
+        return None
+
     @property
     def scoped_sources(self) -> Tuple[QuerySource, ...]:
         selected = set(self.selected_case_ids)

@@ -361,12 +361,9 @@ class InvestigationConsoleController:
             self.output("This investigation has no scoped case to explore.")
             return None
         case_id = context.selected_case_ids[0]
-        for case in analysis.cases:
-            if not isinstance(case, dict):
-                continue
-            header = case.get("header") if isinstance(case.get("header"), dict) else {}
-            if str(case.get("case_id") or header.get("case_id") or "") == case_id:
-                return case
+        case = context.first_scoped_case()
+        if case is not None:
+            return case
         self.output(f"Scoped case {case_id!r} was not found in the active analysis.")
         return None
 

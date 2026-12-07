@@ -299,3 +299,64 @@ async function refreshQueryWorkbench() {
   await openInvestigation(id);
   await openQueryTimeline();
 }
+
+function bindInvestigationReplay(sourceAvailable) {
+  const open = $('#openInvestigationReplayButton');
+  const previous = $('#previousReplayEventButton');
+  const next = $('#nextReplayEventButton');
+  const result = $('#investigationReplayEvent');
+  let replay;
+  let index = 0;
+
+  if (!sourceAvailable) {
+    result.textContent = 'Load the matching source analysis to replay this case.';
+  }
+
+  function renderEvent() {
+    const event = replay.events[index];
+    result.replaceChildren(
+      queryNode('p', 'mono', replay.case_id + ' · Event ' + (index + 1) + ' of ' + replay.events.length),
+      queryNode('p', 'muted', event.timestamp + ' · ' + event.type),
+      queryNode('p', '', event.description),
+    );
+    previous.disabled = index === 0;
+    next.disabled = index === replay.events.length - 1;
+  }
+
+  previous.addEventListener('click', () => {
+    if (index > 0) {
+      index -= 1;
+      renderEvent();
+    }
+  });
+  next.addEventListener('click', () => {
+    if (replay && index + 1 < replay.events.length) {
+      index += 1;
+      renderEvent();
+    }
+  });
+  open.addEventListener('click', async () => {
+    open.disabled = previous.disabled = next.disabled = true;
+    replay = undefined;
+    index = 0;
+    result.textContent = 'Loading replay…';
+    try {
+      const payload = await investigationRequest('GET', queryBase() + '/replay');
+      if (!result.isConnected) return;
+      if (payload.revision !== state.activeInvestigation?.revision) {
+        result.textContent = 'Investigation changed. Reopen it to load its current replay.';
+      } else if (!payload.case_id) {
+        result.textContent = 'No scoped case is available for replay.';
+      } else if (!payload.events.length) {
+        result.textContent = 'No timeline events are available for ' + payload.case_id + '.';
+      } else {
+        replay = payload;
+        renderEvent();
+      }
+    } catch (error) {
+      if (result.isConnected) result.textContent = error.message;
+    } finally {
+      open.disabled = false;
+    }
+  });
+}

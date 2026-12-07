@@ -32,6 +32,14 @@ def _value(event: Any, key: str, default: str = "Unknown") -> str:
     return str(value) if value not in (None, "") else default
 
 
+def replay_event_fields(event: Any) -> dict[str, str]:
+    return {
+        "timestamp": _value(event, "timestamp"),
+        "type": _value(event, "event_type", _value(event, "type")),
+        "description": describe_timeline_event(event),
+    }
+
+
 def _case_id(case: Dict[str, Any]) -> str:
     return str(case.get("case_id") or case.get("id") or "CASE")
 
@@ -39,14 +47,15 @@ def _case_id(case: Dict[str, Any]) -> str:
 def _event_screen(case, event, index, total):
     width = resolve_terminal_width()
     progress = round((index + 1) / total * 100) if total else 0
+    fields = replay_event_fields(event)
     rows = render_metadata(
         (
             ("Case", _case_id(case)),
             ("Progress", f"Event {index + 1} of {total} ({progress}%)"),
-            ("Timestamp", _value(event, "timestamp")),
-            ("Type", _value(event, "event_type", _value(event, "type"))),
+            ("Timestamp", fields["timestamp"]),
+            ("Type", fields["type"]),
             ("Case Status", render_badge("status", case.get("status", "New"))),
-            ("Event", describe_timeline_event(event)),
+            ("Event", fields["description"]),
         ),
         width=width - 4,
         wrap_values=True,

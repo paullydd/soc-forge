@@ -30,6 +30,7 @@ from soc_forge.investigations.query_context import (
     InvestigationQueryContext,
     opaque_entity_id,
 )
+from soc_forge.investigations.replay import replay_event_fields
 from soc_forge.investigations.snapshots import CompletedAnalysisSnapshotStore
 from soc_forge.investigations.summary import InvestigationSummaryService
 from soc_forge.investigations.query_models import (
@@ -1143,6 +1144,17 @@ class InvestigationWebApplication:
             **self._workspace_response(result),
             "action": action.to_dict(),
             "transition": action.transition_history[-1].to_dict(),
+        }
+
+    def get_replay(self, investigation_id: str) -> Dict[str, Any]:
+        current, context = self._query_context(investigation_id)
+        case = context.first_scoped_case()
+        timeline = (case.get("timeline") or ()) if case is not None else ()
+        return {
+            "investigation_id": investigation_id,
+            "revision": current.revision,
+            "case_id": context.selected_case_ids[0] if case is not None else None,
+            "events": [replay_event_fields(event) for event in timeline],
         }
 
     def get_timeline(        self,

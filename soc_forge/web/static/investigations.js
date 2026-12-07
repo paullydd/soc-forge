@@ -327,6 +327,15 @@ function renderInvestigations() {
           <button id="browseWorkbenchEntitiesButton" type="button">Browse Entities</button>
           <button id="refreshWorkbenchButton" type="button">Refresh</button>
         </div>
+        <section class="workbench-content" aria-labelledby="investigationReplayHeading">
+          <h4 id="investigationReplayHeading">Investigation Replay</h4>
+          <div class="workspace-actions">
+            <button id="openInvestigationReplayButton" type="button">Open Replay</button>
+            <button id="previousReplayEventButton" type="button" disabled>Previous</button>
+            <button id="nextReplayEventButton" type="button" disabled>Next</button>
+          </div>
+          <div id="investigationReplayEvent" role="status" aria-atomic="true"></div>
+        </section>
         <div id="workbenchStaleWarning" class="evidence-warning"></div>
         <div id="workbenchStatus" class="muted evidence-status"></div>
         <div id="workbenchFilters"></div>
@@ -391,6 +400,7 @@ function renderInvestigations() {
   bindFindingActions();
   bindResponseActionActions();
   bindInvestigationWorkbench();
+  bindInvestigationReplay(sourceAvailable);
   renderEvidenceSummary();
   renderReasoningSummary();
   if (state.findings) renderFindingCounts(state.findings.counts);
@@ -405,6 +415,7 @@ function bindSourceAnalysisActions(investigation, sourceAvailable) {
     '#previewHandoffButton',
     '#exportHandoffButton',
     '#openTimelineWorkbenchButton',
+    '#openInvestigationReplayButton',
     '#browseWorkbenchEntitiesButton',
     '#refreshWorkbenchButton',
     '#browseEvidenceButton',

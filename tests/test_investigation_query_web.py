@@ -24,10 +24,16 @@ from soc_forge.web.app import make_server
 
 
 @pytest.fixture
-def query_web_server(tmp_path):
+def query_web_server(tmp_path, request):
     out_dir = tmp_path / "analysis"
     workspace_root = tmp_path / "workspace"
     analysis = build_query_analysis(out_dir)
+    if getattr(request, "param", None) == "replay":
+        analysis.cases[0]["timeline"] = [
+            {"timestamp": "2026-08-10T14:01:00Z", "title": "Stored first"},
+            {"timestamp": "2026-08-10T14:00:00Z", "event": "Stored second", "type": "alert"},
+        ]
+        analysis.cases[1]["timeline"] = [{"description": "Out of scope"}]
     investigation = build_query_investigation(analysis)
     repository = InvestigationRepository(workspace_root)
     assert repository.save(investigation) == 1
@@ -699,3 +705,28 @@ def test_workbench_routes_are_get_only_in_static_source():
         "/selections",
     ):
         assert mutation not in source
+
+
+@pytest.mark.parametrize("query_web_server", ["replay"], indirect=True)
+def test_replay_preserves_scoped_case_order_and_requires_active_source(query_web_server):
+    info = query_web_server
+    before = repository_bytes(info)
+    status, headers, payload = request(info, base("replay"), include_headers=True)
+
+    assert status == 200
+    assert headers["Cache-Control"] == "no-store"
+    assert payload == {
+        "investigation_id": "INV-QUERY",
+        "revision": 1,
+        "case_id": "CASE-001",
+        "events": [
+            {"timestamp": "2026-08-10T14:01:00Z", "type": "Unknown", "description": "Stored first"},
+            {"timestamp": "2026-08-10T14:00:00Z", "type": "alert", "description": "Stored second"},
+        ],
+    }
+
+    info["server"].active_analysis_result = None
+    status, offline = request(info, base("replay"))
+    assert status == 409
+    assert offline["error"]["code"] == "analysis_unavailable"
+    assert repository_bytes(info) == before
