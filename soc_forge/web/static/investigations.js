@@ -193,13 +193,21 @@ function renderInvestigations() {
   const decisions = asArray(investigation.decisions);
   const sourceAnalysis = state.activeInvestigation.source_analysis || {};
   const sourceAvailable = sourceAnalysis.available === true;
+  const caseIds = selectedCaseIds(investigation);
+  const caseLabel = caseIds.length > 1 ? `${caseIds[0]} +${caseIds.length - 1}` : caseIds[0] || 'None';
   detail.innerHTML = `
     <div class="case-brief">
-      <header class="investigation-header">
+      <header class="investigation-context-header">
+        <h2 title="${escapeHtml(metadata.title)}">${escapeHtml(metadata.title)}</h2>
+        <div class="investigation-context-line">
+          <span class="technical-id investigation-context-case" title="${escapeHtml(caseIds.join(', '))}">Case: ${escapeHtml(caseLabel)}</span>
+          <span>Source analysis: ${sourceAvailable ? 'Available' : 'Unavailable'}</span>
+        </div>
+      </header>
+      <div class="investigation-header">
         <div class="workspace-heading">
           <div>
             <div class="technical-id investigation-id">${escapeHtml(investigation.investigation_id)}</div>
-            <h2>${escapeHtml(metadata.title)}</h2>
             <div class="pill-row">
               <span class="pill investigation-status">${escapeHtml(metadata.status)}</span>
               <span class="muted">Owner: ${escapeHtml(metadata.owner || 'Unassigned')}</span>
@@ -212,7 +220,7 @@ function renderInvestigations() {
           <span>Created <strong class="technical-id" title="${escapeHtml(metadata.created_at)}">${escapeHtml(formatUtcTimestamp(metadata.created_at, 'Unknown'))}</strong></span>
           <span>Updated <strong class="technical-id" title="${escapeHtml(metadata.updated_at)}">${escapeHtml(formatUtcTimestamp(metadata.updated_at, 'Unknown'))}</strong></span>
         </div>
-      </header>
+      </div>
       <div class="investigation-tabs" role="tablist" aria-label="Investigation workspace">
         <button type="button" role="tab" data-investigation-tab="summary">Summary</button>
         <button type="button" role="tab" data-investigation-tab="findings">Findings</button>
@@ -223,7 +231,7 @@ function renderInvestigations() {
       </div>
       <div class="investigation-context-strip" data-investigation-tab-panel="summary">
         <span>Source Analysis <strong class="technical-id">${escapeHtml(investigation.analysis_id)}</strong></span>
-        <span>Related Cases <strong class="technical-id">${escapeHtml(selectedCaseIds(investigation).join(', ') || 'None')}</strong></span>
+        <span>Related Cases <strong class="technical-id">${escapeHtml(caseIds.join(', ') || 'None')}</strong></span>
       </div>
       <section class="brief-section source-analysis-section" data-investigation-tab-panel="summary">
         <div class="panel-head">
@@ -419,6 +427,15 @@ function renderInvestigations() {
           </article>`).join('') || '<div class="muted">No analyst decisions.</div>'}</div>
       </section>
     </div>`;
+  const contextHeader = detail.querySelector('.investigation-context-header');
+  contextHeader.parentElement.addEventListener('focusin', (event) => {
+    const header = contextHeader.getBoundingClientRect();
+    const target = event.target.getBoundingClientRect();
+    if (header.top <= 1 && header.bottom > 0 && target.top < header.bottom && target.bottom > 0) {
+      const gap = 8;
+      window.scrollBy(0, target.top - header.bottom - gap);
+    }
+  });
   bindInvestigationTabs();
   bindInvestigationActions(investigation);
   bindSourceAnalysisActions(investigation, sourceAvailable);
