@@ -281,18 +281,26 @@ function renderAnalysisAttack() {
 
 function renderRelationshipDetail(row, target) {
   target.replaceChildren();
-  target.append(analysisPill(row.relationship_type), analysisNode('h3', row.display_value), analysisNode('p', row.explanation));
+  const heading = analysisNode('h3', row.display_value);
+  heading.tabIndex = -1;
+  target.append(analysisPill(row.relationship_type), heading, analysisNode('p', row.explanation));
   const facts = analysisNode('div', undefined, 'analysis-fact-list');
   facts.append(analysisNode('span', row.observation_count + ' supporting observations'), analysisNode('span', row.machine_observation_count + ' machine'), analysisNode('span', row.analyst_observation_count + ' analyst'));
   target.append(facts, analysisNode('h4', 'Participating Investigations'));
   const pivots = analysisNode('div', undefined, 'analysis-pivots');
   appendAnalysisPages(pivots, row.investigation_ids, investigationButton);
-  target.append(pivots, analysisNode('h4', 'Supporting observations'));
-  appendAnalysisPages(target, row.recent_observations, (observation) => {
+  const observations = analysisNode('details', undefined, 'summary-disclosure');
+  observations.append(analysisNode('summary', `Recent supporting observations (${row.recent_observations.length})`));
+  appendAnalysisPages(observations, row.recent_observations, (observation) => {
     const item = analysisNode('div', undefined, 'analysis-compact-row');
     item.append(analysisPill(observation.attribution, 'attribution-' + observation.attribution), analysisNode('strong', observation.title), analysisNode('span', observation.source_id, 'mono muted'));
     return item;
   });
+  if (!row.recent_observations.length) {
+    observations.append(analysisNode('p', 'No recent supporting observations are available.', 'muted'));
+  }
+  target.append(pivots, observations);
+  return heading;
 }
 
 function renderAnalysisRelationships() {
@@ -310,8 +318,18 @@ function renderAnalysisRelationships() {
     detail.append(analysisEmpty('Select a relationship', 'Supporting observations and attribution appear here.'));
   }
   if (summary.relationships.length) {
+    const back = analysisNode('button', 'Back to selected relationship', 'analysis-back-to-relationship');
+    back.type = 'button';
+    back.addEventListener('click', () => {
+      list.querySelector('[aria-pressed="true"]')?.focus();
+    });
+    const updateDetail = (relationship) => {
+      const heading = renderRelationshipDetail(relationship, detail);
+      detail.append(back);
+      return heading;
+    };
     renderWorkbenchPages(list, summary.relationships.length, (rows, start, end) => {
-      renderRelationshipDetail(summary.relationships[start], detail);
+      updateDetail(summary.relationships[start]);
       for (const row of summary.relationships.slice(start, end)) {
         const button = analysisNode('button', undefined, 'analysis-list-row');
         button.type = 'button';
@@ -319,7 +337,8 @@ function renderAnalysisRelationships() {
         button.addEventListener('click', () => {
           rows.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
           button.setAttribute('aria-pressed', 'true');
-          renderRelationshipDetail(row, detail);
+          const heading = updateDetail(row);
+          if (window.matchMedia('(max-width: 820px)').matches) heading.focus();
         });
         button.setAttribute('aria-pressed', String(row === summary.relationships[start]));
         rows.append(button);
