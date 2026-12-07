@@ -193,16 +193,34 @@ function renderQueryTimeline(payload, target) {
 
 function renderWorkbenchPages(target, length, renderRows, { initialPage = 0, onPageChange } = {}) {
   const rows = queryNode('div', 'workbench-page-rows');
-  const controls = queryNode('div', 'workspace-actions');
+  const controls = queryNode('div', 'workspace-actions workbench-pagination');
   const previous = queryNode('button', '', 'Previous page');
   const next = queryNode('button', '', 'Next page');
   previous.type = next.type = 'button';
   const count = queryNode('span', 'muted');
   count.setAttribute('role', 'status');
   count.tabIndex = -1;
-  controls.append(previous, count, next);
   const pageCount = Math.ceil(length / workbenchPageSize);
-  let page = Math.min(initialPage, pageCount - 1);
+  let page = Math.max(0, Math.min(initialPage, pageCount - 1));
+  let pageSelect;
+  if (pageCount > 1) controls.append(previous);
+  controls.append(count);
+  if (pageCount > 2) {
+    const label = queryNode('label', 'workbench-page-label', 'Page');
+    pageSelect = queryNode('select');
+    for (let index = 0; index < pageCount; index += 1) {
+      const option = queryNode('option', '', `${index + 1} of ${pageCount}`);
+      option.value = String(index);
+      pageSelect.append(option);
+    }
+    pageSelect.addEventListener('change', () => {
+      page = Number(pageSelect.value);
+      renderPage();
+    });
+    label.append(pageSelect);
+    controls.append(label);
+  }
+  if (pageCount > 1) controls.append(next);
 
   function restore(trigger) {
     target.replaceChildren(controls, rows);
@@ -213,19 +231,22 @@ function renderWorkbenchPages(target, length, renderRows, { initialPage = 0, onP
     const start = page * workbenchPageSize;
     const end = Math.min(start + workbenchPageSize, length);
     rows.replaceChildren();
-    renderRows(rows, start, end, restore);
-    count.textContent = `Showing ${start + 1}–${end} of ${length}`;
+    if (length) renderRows(rows, start, end, restore);
+    count.textContent = length ? `Showing ${start + 1}–${end} of ${length}` : 'No results';
     previous.disabled = page === 0;
-    next.disabled = page === pageCount - 1;
+    next.disabled = page >= pageCount - 1;
+    if (pageSelect) pageSelect.value = String(page);
     onPageChange?.(page);
   }
 
   previous.addEventListener('click', () => {
+    if (page === 0) return;
     page -= 1;
     renderPage();
     if (previous.disabled) count.focus();
   });
   next.addEventListener('click', () => {
+    if (page >= pageCount - 1) return;
     page += 1;
     renderPage();
     if (next.disabled) count.focus();
@@ -290,7 +311,7 @@ async function openQueryEntry(entryId, targetSelector, onBack = null) {
   if (payload.navigation.evidence_id) {
     const button = queryNode('button', '', 'View Evidence');
     button.addEventListener('click', () => {
-      inspectQueryEvidence(payload.navigation.evidence_id, targetSelector).catch(showQueryError);
+      inspectQueryEvidence(payload.navigation.evidence_id, targetSelector, button).catch(showQueryError);
     });
     actions.append(button);
   }
@@ -416,7 +437,7 @@ function renderPivotMatch(item, category) {
   if (item.evidence_id) {
     const evidence = queryNode('button', '', 'View Evidence');
     evidence.addEventListener('click', () => {
-      inspectQueryEvidence(item.evidence_id, '#workbenchPivotContent').catch(showQueryError);
+      inspectQueryEvidence(item.evidence_id, '#workbenchPivotContent', evidence).catch(showQueryError);
     });
     row.append(evidence);
   }
@@ -433,8 +454,15 @@ function renderPivotMatch(item, category) {
   return row;
 }
 
-async function inspectQueryEvidence(evidenceId, targetSelector) {
-  await inspectEvidence(evidenceId, false, targetSelector);
+async function inspectQueryEvidence(evidenceId, targetSelector, trigger) {
+  const target = $(targetSelector);
+  if (!target) return;
+  const previousContent = Array.from(target.childNodes);
+  const backLabel = trigger.closest('.workbench-pivot-row') ? 'Back to pivot results' : 'Back to timeline entry';
+  await inspectEvidence(evidenceId, false, targetSelector, () => {
+    target.replaceChildren(...previousContent);
+    trigger.focus();
+  }, backLabel);
 }
 
 async function refreshQueryWorkbench() {

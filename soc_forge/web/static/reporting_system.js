@@ -329,7 +329,13 @@ function renderSystemHealth() {
     ['Rule parse failures', health.parse_failures.length], ['Web assets', infoLabel(health.web_assets_state)],
     ['Reporting assets', infoLabel(health.report_assets_state)],
   ]));
-  health.parse_failures.forEach((failure) => target.append(infoNode('p', failure, 'notice notice-error')));
+  if (health.parse_failures.length) {
+    const failures = infoNode('section', undefined, 'information-section');
+    failures.append(infoNode('h4', 'Rule parse failures'));
+    appendReportingPages(failures, health.parse_failures, (failure) =>
+      infoNode('p', failure, 'notice notice-error'));
+    target.append(failures);
+  }
 }
 
 function renderSystemStorage() {

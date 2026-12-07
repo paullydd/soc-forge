@@ -237,10 +237,11 @@ function renderAnalysisEntity() {
   const detail = analysisNode('aside', undefined, 'analysis-detail');
   detail.append(analysisNode('h3', 'Related structured context'));
   const related = analysisNode('div', undefined, 'analysis-fact-list');
-  result.related_entities.forEach((row) => related.append(analysisNode('span', analysisLabel(row.entity_type) + ': ' + row.entity_value + ' · ' + row.observation_count)));
+  appendAnalysisPages(related, result.related_entities, (row) =>
+    analysisNode('div', analysisLabel(row.entity_type) + ': ' + row.entity_value + ' · ' + row.observation_count));
   detail.append(analysisNode('h4', 'Related entities'), related);
   const techniques = analysisNode('div', undefined, 'analysis-pivots');
-  result.attack_techniques.forEach((row) => techniques.append(attackPivot(row.value)));
+  appendAnalysisPages(techniques, result.attack_techniques, (row) => attackPivot(row.value));
   detail.append(analysisNode('h4', 'Explicit ATT&CK mappings'), techniques);
   grid.append(list, detail);
   target.append(context, grid);
@@ -280,12 +281,12 @@ function renderRelationshipDetail(row, target) {
   facts.append(analysisNode('span', row.observation_count + ' supporting observations'), analysisNode('span', row.machine_observation_count + ' machine'), analysisNode('span', row.analyst_observation_count + ' analyst'));
   target.append(facts, analysisNode('h4', 'Participating Investigations'));
   const pivots = analysisNode('div', undefined, 'analysis-pivots');
-  row.investigation_ids.forEach((id) => pivots.append(investigationButton(id)));
+  appendAnalysisPages(pivots, row.investigation_ids, investigationButton);
   target.append(pivots, analysisNode('h4', 'Supporting observations'));
-  row.recent_observations.forEach((observation) => {
+  appendAnalysisPages(target, row.recent_observations, (observation) => {
     const item = analysisNode('div', undefined, 'analysis-compact-row');
     item.append(analysisPill(observation.attribution, 'attribution-' + observation.attribution), analysisNode('strong', observation.title), analysisNode('span', observation.source_id, 'mono muted'));
-    target.append(item);
+    return item;
   });
 }
 
