@@ -157,6 +157,9 @@
             <h2>Investigation Workspaces</h2>
             <button id="refreshInvestigationsButton" type="button">Refresh</button>
           </div>
+          <label class="workspace-list-search" for="investigationListSearch">Search investigations
+            <input id="investigationListSearch" type="search" placeholder="Title, ID, owner, or status">
+          </label>
           <div id="investigationList" class="case-list"></div>
         </section>
         <section id="investigationDetailPanel" class="panel detail-panel" hidden>
@@ -192,6 +195,9 @@
             <button type="button" data-operations-filter="high_critical">High/Critical</button>
           </div>
         </div>
+        <label class="workspace-list-search" for="operationsListSearch">Search attention items
+          <input id="operationsListSearch" type="search" placeholder="Investigation, item ID, or reason">
+        </label>
         <div id="operationsStatus" class="muted evidence-status" role="status"></div>
         <div class="operations-browser">
           <section class="operations-list-panel" aria-label="Prioritized Operations Queue">
@@ -290,7 +296,12 @@
           <button type="button" role="tab" data-reporting-tab="exports">Exports</button>
         </div>
         <section data-reporting-panel="overview"><div id="reportingOverview"></div></section>
-        <section data-reporting-panel="reports" hidden><div id="reportCenter"></div></section>
+        <section data-reporting-panel="reports" hidden>
+          <label class="workspace-list-search" for="reportCenterSearch">Search reports
+            <input id="reportCenterSearch" type="search" placeholder="Filename or report type">
+          </label>
+          <div id="reportCenter"></div>
+        </section>
         <section data-reporting-panel="investigation" hidden>
           <div id="investigationReportRequestStatus" class="muted" role="status"></div>
           <div id="investigationReport"></div>

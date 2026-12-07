@@ -429,7 +429,8 @@ def test_web_operations_contract_uses_safe_dom_and_existing_source_workflows():
     assert "openFinding(item.source_id, item.investigation_id)" in source
     assert "${findingBase(investigationId)}/${encodeURIComponent(findingId)}" in findings_source
     assert "items.slice(start, end)" in source
-    assert "renderOperationsRow(item, start + index + 1)" in source
+    assert "filtered.map((item, index) => [item.queue_item_id, index + 1])" in source
+    assert "renderOperationsRow(item, ranks.get(item.queue_item_id))" in source
     assert "items.sort" not in source
     assert "innerHTML" not in findings_source
     assert "loadOperationsQueue()" in app

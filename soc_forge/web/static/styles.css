@@ -116,6 +116,8 @@ ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); line-height: 1.55
 .workspace-metadata div, .workspace-record { border: 1px solid var(--line); background: #12181f; border-radius: 8px; padding: 12px; }
 .workspace-metadata span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
 .workspace-metadata strong { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+.workspace-list-search { display: grid; gap: var(--space-1); max-width: 26rem; margin-bottom: var(--space-3); }
+.workspace-list-search input { min-width: 0; }
 .workspace-actions, .record-actions, .record-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .workbench-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
 .workbench-filter { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }

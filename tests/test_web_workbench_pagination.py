@@ -740,3 +740,25 @@ assert.deepEqual(filterAnalysisTimeline(timeline, { start_time: second.timestamp
 });
 assert.deepEqual(timeline.entries, [first, second]);
 """, source="security_analysis.js")
+
+
+def test_workspace_list_search_matches_all_terms_across_fields():
+    run_browser_script("""
+assert.equal(matchesWorkspaceSearch('  OPEN  alice ', 'INV-001', 'Mixed Attack', 'Alice', 'open'), true);
+assert.equal(matchesWorkspaceSearch('attack INV-001', 'INV-001', 'Mixed Attack', 'Alice', 'open'), true);
+assert.equal(matchesWorkspaceSearch('alice closed', 'INV-001', 'Alice', 'open'), false);
+assert.equal(matchesWorkspaceSearch('   ', null, undefined), true);
+assert.equal(matchesWorkspaceSearch('unknown', null, undefined), false);
+""")
+
+
+def test_investigation_list_search_keeps_result_order():
+    run_browser_script("""
+global.state = { investigations: [
+  { investigation_id: 'INV-003', title: 'Mixed Attack', owner: 'Alice', status: 'in_progress' },
+  { investigation_id: 'INV-002', title: 'Other case', owner: 'Bob', status: 'closed' },
+  { investigation_id: 'INV-001', title: 'Password spray', owner: 'Alice', status: 'in_progress' },
+] };
+global.$ = () => ({ value: 'alice in progress' });
+assert.deepEqual(matchingInvestigationSummaries().map((item) => item.investigation_id), ['INV-003', 'INV-001']);
+""", source=("query_workbench.js", "investigations.js"))

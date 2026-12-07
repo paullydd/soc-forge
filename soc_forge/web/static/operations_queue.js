@@ -161,12 +161,23 @@ function renderOperationsQueue() {
   const target = document.querySelector('#operationsItems');
   if (!target) return;
   target.replaceChildren();
-  const items = operationsItems();
+  const filtered = operationsItems();
+  const ranks = new Map(filtered.map((item, index) => [item.queue_item_id, index + 1]));
+  const query = document.querySelector('#operationsListSearch')?.value;
+  const items = filtered.filter((item) => matchesWorkspaceSearch(
+    query, item.investigation_id, item.investigation_title, item.source_id, item.reason,
+    operationsTypeLabel(item), item.priority, item.source_status,
+    String(item.source_status || '').replaceAll('_', ' '),
+  ));
   if (!items.length) {
     state.activeOperationsItemId = null;
     state.operationsPage = 0;
     const empty = operationsNode('div', undefined, 'empty-state');
-    empty.append(operationsNode('strong', 'No analyst attention items.'), operationsNode('p', 'This does not mean there are no alerts or investigations; no current Findings or open Response Actions meet Operations Queue rules.'));
+    if (state.operationsQueue?.items?.length) {
+      empty.append(operationsNode('strong', 'No attention items match these filters.'));
+    } else {
+      empty.append(operationsNode('strong', 'No analyst attention items.'), operationsNode('p', 'No current Findings or open Response Actions meet Operations Queue rules.'));
+    }
     target.append(empty);
     renderOperationsDetail(null);
     return;
@@ -176,7 +187,7 @@ function renderOperationsQueue() {
     const selected = pageItems.find((item) => item.queue_item_id === state.activeOperationsItemId)
       || pageItems[0];
     state.activeOperationsItemId = selected.queue_item_id;
-    pageItems.forEach((item, index) => rows.append(renderOperationsRow(item, start + index + 1)));
+    pageItems.forEach((item) => rows.append(renderOperationsRow(item, ranks.get(item.queue_item_id))));
     renderOperationsDetail(selected);
   }, {
     initialPage: state.operationsPage,
@@ -185,6 +196,10 @@ function renderOperationsQueue() {
 }
 
 function bindOperationsQueue() {
+  document.querySelector('#operationsListSearch')?.addEventListener('input', () => {
+    state.operationsPage = 0;
+    renderOperationsQueue();
+  });
   document.querySelectorAll('[data-operations-filter]').forEach((button) => {
     button.addEventListener('click', () => {
       if (state.operationsFilter !== button.dataset.operationsFilter) {

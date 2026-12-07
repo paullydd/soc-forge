@@ -245,28 +245,39 @@ function showInvestigationPane(detailOpen) {
   $('#investigationDetailPanel').hidden = !detailOpen;
 }
 
+function matchingInvestigationSummaries() {
+  const query = $('#investigationListSearch')?.value;
+  return state.investigations.filter((item) => matchesWorkspaceSearch(
+    query, item.investigation_id, item.title, item.owner || 'Unassigned', item.status,
+    String(item.status || '').replaceAll('_', ' '),
+  ));
+}
+
 function returnToInvestigationList() {
   setInvestigationOrigin(null);
   showInvestigationPane(false);
   let row = $('#investigationList .case-row.active');
   if (!row) {
     const activeId = state.activeInvestigation?.investigation?.investigation_id;
-    const index = state.investigations.findIndex((item) => item.investigation_id === activeId);
+    const index = matchingInvestigationSummaries().findIndex((item) => item.investigation_id === activeId);
     if (index >= 0) {
       state.investigationPage = Math.floor(index / workbenchPageSize);
       renderInvestigationList(activeId);
       row = $('#investigationList .case-row.active');
     }
   }
-  (row || $('#refreshInvestigationsButton')).focus();
+  (row || $('#investigationListSearch')).focus();
 }
 
 function renderInvestigationList(activeId) {
   const list = $('#investigationList');
-  const summaries = state.investigations;
+  const summaries = matchingInvestigationSummaries();
   if (!summaries.length) {
     state.investigationPage = 0;
-    list.replaceChildren(queryNode('p', 'empty-state', 'No durable investigations yet. Open a case to create one.'));
+    const message = state.investigations.length
+      ? 'No investigations match this search.'
+      : 'No durable investigations yet. Open a case to create one.';
+    list.replaceChildren(queryNode('p', 'empty-state', message));
     return;
   }
   renderWorkbenchPages(list, summaries.length, (rows, start, end) => {

@@ -805,6 +805,10 @@ if ($('#confirmIngestButton')) $('#confirmIngestButton').addEventListener('click
   button.textContent = 'Replace Workspace & Analyze';
   alert(error.message);
 }));
+$('#investigationListSearch').addEventListener('input', () => {
+  state.investigationPage = 0;
+  renderInvestigationList(state.activeInvestigation?.investigation?.investigation_id);
+});
 $('#backToInvestigationsButton').addEventListener('click', returnToInvestigationList);
 $('#backToInvestigationSourceButton').addEventListener('click', returnToInvestigationSource);
 if ($('#refreshInvestigationsButton')) $('#refreshInvestigationsButton').addEventListener('click', () => {

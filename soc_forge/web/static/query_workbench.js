@@ -36,6 +36,12 @@ function cancelWebPanelRequest(target) {
   if (pending.status) pending.status.textContent = '';
 }
 
+function matchesWorkspaceSearch(query, ...fields) {
+  const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searchable = fields.filter((value) => value != null).join(' ').toLowerCase();
+  return terms.every((term) => searchable.includes(term));
+}
+
 const queryWorkbench = { filters: {}, revision: null };
 const queryFilterFields = [
   ['start_time', 'Start time'], ['end_time', 'End time'],
@@ -393,24 +399,54 @@ function renderQueryEntities(target, payload, type) {
     select.append(option);
   });
   select.value = type;
+  select.setAttribute('aria-label', 'Entity type');
   select.addEventListener('change', () => browseQueryEntities(select.value).catch(showQueryError));
-  target.append(select);
-  asArray(payload.entities).forEach((entity) => {
-    const row = queryNode('div', 'workbench-row');
-    row.append(
-      queryNode('strong', '', `${entity.entity_type}: ${entity.display_value}`),
-      queryNode('span', 'muted', `Normalized: ${entity.normalized_value}`),
-      queryNode('span', '', `Events ${entity.observed_counts.events} | Alerts ${entity.observed_counts.alerts} | Cases ${entity.observed_counts.cases}`),
-      queryNode('span', 'muted', `First ${entity.first_seen || 'Untimed'} | Last ${entity.last_seen || 'Untimed'}`),
-    );
-    const button = queryNode('button', '', 'Open Pivot');
-    button.addEventListener('click', () => openQueryPivot(entity).catch(showQueryError));
-    row.append(button);
-    target.append(row);
-  });
+  const label = queryNode('label', 'workspace-list-search', 'Search entities');
+  const search = queryNode('input');
+  search.type = 'search';
+  search.placeholder = 'Entity value or type';
+  label.append(search);
+  const results = queryNode('div');
+  target.append(select, label, results);
+  const entities = asArray(payload.entities);
+
+  function renderMatches() {
+    const matching = entities.filter((entity) => matchesWorkspaceSearch(
+      search.value, entity.entity_type, entity.display_value, entity.normalized_value,
+    ));
+    if (!matching.length) {
+      results.replaceChildren(queryNode('p', 'muted', entities.length
+        ? 'No entities match this search.' : 'No entities are available for this type.'));
+      return;
+    }
+    renderWorkbenchPages(results, matching.length, (rows, start, end) => {
+      for (const entity of matching.slice(start, end)) {
+        const row = queryNode('div', 'workbench-row');
+        row.append(
+          queryNode('strong', '', `${entity.entity_type}: ${entity.display_value}`),
+          queryNode('span', 'muted', `Normalized: ${entity.normalized_value}`),
+          queryNode('span', '', `Events ${entity.observed_counts.events} | Alerts ${entity.observed_counts.alerts} | Cases ${entity.observed_counts.cases}`),
+          queryNode('span', 'muted', `First ${entity.first_seen || 'Untimed'} | Last ${entity.last_seen || 'Untimed'}`),
+        );
+        const button = queryNode('button', '', 'Open Pivot');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          const previous = [...target.childNodes];
+          openQueryPivot(entity, false, () => {
+            target.replaceChildren(...previous);
+            button.focus();
+          }).catch(showQueryError);
+        });
+        row.append(button);
+        rows.append(row);
+      }
+    });
+  }
+  search.addEventListener('input', renderMatches);
+  renderMatches();
 }
 
-async function openQueryPivot(entity, fromRelationships = false) {
+async function openQueryPivot(entity, fromRelationships = false, onBack = null) {
   const target = $('#workbenchPivotContent');
   if (!target) return;
   const root = `${queryBase()}/entities/${encodeURIComponent(entity.entity_id)}`;
@@ -422,10 +458,10 @@ async function openQueryPivot(entity, fromRelationships = false) {
   const status = $(fromRelationships ? '#caseRelationshipPivotStatus' : '#pivotRequestStatus');
   await loadWebPanel(target, target, status, 'Loading entity pivot…',
     () => Promise.all(categories.map(([name]) => queryGet(`${root}/${name}`))),
-    (payloads) => renderQueryPivot(target, entity, categories, payloads, fromRelationships));
+    (payloads) => renderQueryPivot(target, entity, categories, payloads, fromRelationships, onBack));
 }
 
-function renderQueryPivot(target, entity, categories, payloads, fromRelationships) {
+function renderQueryPivot(target, entity, categories, payloads, fromRelationships, onBack) {
   const back = $('#returnToCaseRelationshipsButton');
   back.hidden = !fromRelationships;
   if (fromRelationships) {
@@ -474,7 +510,15 @@ function renderQueryPivot(target, entity, categories, payloads, fromRelationship
   select.addEventListener('change', renderCategory);
   target.replaceChildren(heading, label, results);
   renderCategory();
-  if (!fromRelationships) select.focus();
+  if (onBack) {
+    const returnButton = queryNode('button', '', 'Back to entities');
+    returnButton.type = 'button';
+    returnButton.addEventListener('click', onBack);
+    target.prepend(returnButton);
+    returnButton.focus();
+  } else if (!fromRelationships) {
+    select.focus();
+  }
 }
 
 function renderPivotMatch(item, category) {

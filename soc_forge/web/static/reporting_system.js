@@ -160,7 +160,13 @@ function renderReportCenter() {
     target.append(infoEmpty('No existing Analysis reports', 'No known HTML report artifact is currently available.'));
     return;
   }
-  appendReportingPages(target, reports, (report) => {
+  const query = document.querySelector('#reportCenterSearch')?.value;
+  const matching = reports.filter((report) => matchesWorkspaceSearch(query, report.filename, report.report_type));
+  if (!matching.length) {
+    target.append(infoEmpty('No reports match this search', 'Try a different filename or report type.'));
+    return;
+  }
+  appendReportingPages(target, matching, (report) => {
     const row = infoNode('article', undefined, 'information-record');
     row.append(infoNode('div', report.report_type, 'eyebrow'), infoNode('h3', report.filename), infoTime(report.modified_at, 'Modified time unavailable'), reportLink(report.filename, 'Open report'));
     const details = infoNode('details');
@@ -417,6 +423,7 @@ function showSystemError(error) {
 }
 
 function bindReportingSystem() {
+  document.querySelector('#reportCenterSearch')?.addEventListener('input', renderReportCenter);
   bindInformationTabs('reporting');
   bindInformationTabs('system');
 }
