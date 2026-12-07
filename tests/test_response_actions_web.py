@@ -171,7 +171,9 @@ def test_browser_contract_uses_safe_dom_and_workflow_language():
     for label in ("Approve", "Start Work", "Complete", "Dismiss"):
         assert label in source
     assert "active_findings" in source
-    assert "openFinding(finding.finding_id)" in source
+    assert "openFinding(finding.finding_id, null," in source
+    assert "setInvestigationTab('findings')" in source
+    assert "Back to response action" in source
     assert "responseActionCounts" in workspace
     assert "bindResponseActionActions()" in workspace
     assert "/static/investigation_response_actions.js" in index

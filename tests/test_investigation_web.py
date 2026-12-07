@@ -649,16 +649,14 @@ def test_static_ui_escapes_investigation_owned_strings():
         / "static"
         / "investigations.js"
     ).read_text(encoding="utf-8")
-    assert "escapeHtml" in source
-    for field in (
-        "metadata.title",
-        "metadata.owner",
-        "annotation.body",
-        "annotation.created_by",
-        "decision.rationale",
-        "decision.decided_by",
-    ):
-        assert f"escapeHtml({field}" in source
+    assert "escapeHtml(metadata.title)" in source
+    assert "escapeHtml(metadata.owner" in source
+    assert "if (text !== undefined) element.textContent = String(text);" in source
+    assert "evidenceElement('p', '', annotation.body)" in source
+    assert "evidenceElement('span', '', annotation.created_by" in source
+    assert "evidenceElement('p', '', decision.rationale)" in source
+    assert "decision.decided_by || decision.author" in source
+
 
 def test_corrupt_integrity_record_returns_generic_error_without_path_or_traceback(
     investigation_server,

@@ -204,24 +204,6 @@ async function openResponseAction(actionId, onBack = null) {
     ['Created By', action.created_by], ['Created', action.created_at], ['Updated', action.updated_at],
   ].forEach(([label, value]) => detail.append(responseNode('p', `${label}: ${value}`)));
   detail.append(responseNode('p', 'RESPONSE ACTIONS RECORD ANALYST-CONTROLLED WORK. SOC-FORGE DOES NOT EXECUTE THIS ACTION.', 'evidence-warning'));
-  const related = responseNode('section', undefined, 'workspace-record');
-  related.append(responseNode('h4', 'Related Findings'));
-  payload.related_findings.forEach((finding) => {
-    const button = responseNode('button', `${finding.finding_id} | ${finding.lifecycle_state.toUpperCase()}`);
-    button.type = 'button';
-    button.addEventListener('click', () => openFinding(finding.finding_id).catch((error) => responseMessage(error.message, true)));
-    related.append(button);
-  });
-  const history = responseNode('section', undefined, 'workspace-record');
-  history.append(responseNode('h4', 'Transition History'));
-  if (!action.transition_history.length) history.append(responseNode('p', 'No lifecycle transitions recorded.', 'muted'));
-  action.transition_history.forEach((item) => {
-    const record = responseNode('div', undefined, 'workspace-record');
-    record.append(responseNode('strong', `${item.from_status} -> ${item.to_status}`));
-    record.append(responseNode('p', `${item.author} | ${item.timestamp}`, 'muted'));
-    record.append(responseNode('p', item.rationale));
-    history.append(record);
-  });
   const controls = responseNode('div', undefined, 'workspace-actions');
   validResponseTransitions(action.status).forEach(([targetStatus, label]) => {
     const button = responseNode('button', label);
@@ -249,7 +231,32 @@ async function openResponseAction(actionId, onBack = null) {
     controls.append(button);
   });
   if (!controls.children.length) controls.append(responseNode('p', 'Lifecycle is read-only for this terminal action.', 'muted'));
-  target.append(detail, controls, related, history);
+  target.append(detail, controls);
+  appendInvestigationRecords(target, 'Related Findings', payload.related_findings, (finding) => {
+    const button = responseNode('button', `${finding.finding_id} | ${finding.lifecycle_state.toUpperCase()}`);
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      try {
+        await openFinding(finding.finding_id, null, () => {
+          setInvestigationTab('response');
+          button.focus();
+        }, 'Back to response action');
+        if (!button.isConnected) return;
+        setInvestigationTab('findings');
+        $('#findingWorkspace button')?.focus();
+      } catch (error) {
+        responseMessage(error.message, true);
+      }
+    });
+    return button;
+  }, 'No related findings.');
+  appendInvestigationRecords(target, 'Transition History', action.transition_history, (item) => {
+    const record = responseNode('div', undefined, 'workspace-record');
+    record.append(responseNode('strong', `${item.from_status} → ${item.to_status}`));
+    record.append(responseNode('p', `${item.author} | ${item.timestamp}`, 'muted'));
+    record.append(responseNode('p', item.rationale));
+    return record;
+  }, 'No lifecycle transitions recorded.');
   responseMessage('Response Action Detail');
 }
 

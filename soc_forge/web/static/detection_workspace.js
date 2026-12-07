@@ -326,7 +326,30 @@ function renderAlertDetail(alert) {
     renderAttackMappingList(detectionAttackMappings(alert.mitre), 'No ATT&CK mapping is present on this alert.'),
   );
 
-  const supporting = Object.entries(details).filter(([key]) => !['message'].includes(key));
+  const evidence = detectionArray(details.evidence);
+  if (evidence.length) {
+    const evidencePanel = detectionNode('details', null, 'technical-disclosure');
+    evidencePanel.append(detectionNode('summary', `Correlation evidence (${evidence.length})`));
+    const records = detectionNode('div', null, 'detection-compact-list');
+    evidencePanel.append(records);
+    renderWorkbenchPages(records, evidence.length, (rows, start, end) => {
+      for (const item of evidence.slice(start, end)) {
+        const row = detectionNode('div', null, 'detection-compact-row');
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+          for (const [key, value] of Object.entries(item)) {
+            row.append(detectionNode('span', `${key.replaceAll('_', ' ')}: ${typeof value === 'object' ? JSON.stringify(value) : value}`));
+          }
+        } else {
+          row.append(detectionNode('span', typeof item === 'object' ? JSON.stringify(item) : item));
+        }
+        rows.append(row);
+      }
+    });
+    detail.append(evidencePanel);
+  }
+
+  const supporting = Object.entries(details).filter(([key]) =>
+    key !== 'message' && (key !== 'evidence' || !evidence.length));
   const disclosure = detectionNode('details', null, 'technical-disclosure');
   disclosure.appendChild(detectionNode('summary', 'Supporting metadata'));
   if (supporting.length) {

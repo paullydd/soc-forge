@@ -438,34 +438,7 @@ function renderInvestigations() {
         <div id="evidenceStatus" class="muted evidence-status"></div>
         <div id="evidenceWorkspace" class="workspace-records"></div>
       </section>
-      <section class="brief-section" data-investigation-tab-panel="summary">
-        <h3>Analyst Annotations</h3>
-        <div class="workspace-records">${annotations.map((annotation) => `
-          <article class="workspace-record">
-            <div class="record-head">
-              <strong class="mono">${escapeHtml(annotation.annotation_id)}</strong>
-              <span>${escapeHtml(annotation.created_by || 'Unknown')}</span>
-              <span class="muted">${escapeHtml(annotation.updated_at || annotation.created_at)}</span>
-            </div>
-            <p>${escapeHtml(annotation.body)}</p>
-            <div class="record-actions">
-              <button data-edit-annotation="${escapeHtml(annotation.annotation_id)}" type="button">Edit</button>
-              <button data-delete-annotation="${escapeHtml(annotation.annotation_id)}" type="button">Delete</button>
-            </div>
-          </article>`).join('') || '<div class="muted">No annotations.</div>'}</div>
-      </section>
-      <section class="brief-section" data-investigation-tab-panel="summary">
-        <h3>Analyst Decisions</h3>
-        <div class="workspace-records">${decisions.map((decision) => `
-          <article class="workspace-record">
-            <div class="record-head">
-              <strong class="mono">${escapeHtml(decision.decision_id)}</strong>
-              <span>${escapeHtml(decision.decided_by || 'Unknown')}</span>
-              <span class="pill">${escapeHtml(decision.decision_type)}: ${escapeHtml(decision.outcome)}</span>
-            </div>
-            <p>${escapeHtml(decision.rationale)}</p>
-          </article>`).join('') || '<div class="muted">No analyst decisions.</div>'}</div>
-      </section>
+      <section id="investigationNotes" class="brief-section" data-investigation-tab-panel="summary"></section>
     </div>`;
   const contextHeader = detail.querySelector('.investigation-context-header');
   contextHeader.parentElement.addEventListener('focusin', (event) => {
@@ -478,6 +451,7 @@ function renderInvestigations() {
   });
   bindInvestigationTabs();
   bindInvestigationActions(investigation);
+  renderInvestigationNotes(annotations, decisions, investigation);
   bindSourceAnalysisActions(investigation, sourceAvailable);
   bindHandoffActions();
   bindEvidenceActions();
@@ -602,7 +576,10 @@ function bindInvestigationActions(investigation) {
     await loadInvestigationSummaries();
     renderInvestigations();
   });
-  document.querySelectorAll('[data-edit-annotation]').forEach((button) => {
+}
+
+function bindAnnotationActions(container, investigation) {
+  container.querySelectorAll('[data-edit-annotation]').forEach((button) => {
     button.addEventListener('click', () => {
       const annotation = asArray(investigation.annotations)
         .find((item) => item.annotation_id === button.dataset.editAnnotation);
@@ -621,7 +598,7 @@ function bindInvestigationActions(investigation) {
       }).catch((error) => alert(error.message));
     });
   });
-  document.querySelectorAll('[data-delete-annotation]').forEach((button) => {
+  container.querySelectorAll('[data-delete-annotation]').forEach((button) => {
     button.addEventListener('click', () => {
       if (!window.confirm(
         `Delete annotation ${button.dataset.deleteAnnotation}?`,
@@ -635,6 +612,45 @@ function bindInvestigationActions(investigation) {
   });
 }
 
+
+function appendInvestigationRecords(target, title, records, renderRecord, emptyText, bindRows) {
+  const section = evidenceElement('details', 'workspace-record summary-disclosure');
+  section.append(evidenceElement('summary', '', `${title} (${records.length})`));
+  if (records.length) {
+    const list = evidenceElement('div', 'workspace-records');
+    section.append(list);
+    renderWorkbenchPages(list, records.length, (rows, start, end) => {
+      for (const record of records.slice(start, end)) rows.append(renderRecord(record));
+      bindRows?.(rows);
+    });
+  } else {
+    section.append(evidenceElement('p', 'muted', emptyText));
+  }
+  target.append(section);
+}
+
+function renderInvestigationNotes(annotations, decisions, investigation) {
+  const target = $('#investigationNotes');
+  appendInvestigationRecords(target, 'Analyst Annotations', annotations, (annotation) => {
+    const row = evidenceElement('article', 'workspace-record');
+    const head = evidenceElement('div', 'record-head');
+    head.append(
+      evidenceElement('strong', 'mono', annotation.annotation_id),
+      evidenceElement('span', '', annotation.created_by || 'Unknown'),
+      evidenceElement('span', 'muted', annotation.updated_at || annotation.created_at),
+    );
+    const actions = evidenceElement('div', 'record-actions');
+    const edit = evidenceElement('button', '', 'Edit');
+    const remove = evidenceElement('button', '', 'Delete');
+    edit.type = remove.type = 'button';
+    edit.dataset.editAnnotation = annotation.annotation_id;
+    remove.dataset.deleteAnnotation = annotation.annotation_id;
+    actions.append(edit, remove);
+    row.append(head, evidenceElement('p', '', annotation.body), actions);
+    return row;
+  }, 'No annotations.', (rows) => bindAnnotationActions(rows, investigation));
+  appendInvestigationRecords(target, 'Analyst Decisions', decisions, renderWebDecision, 'No analyst decisions.');
+}
 
 function handoffBase() {
   const investigationId =
@@ -1546,18 +1562,19 @@ async function showWebHypothesis(hypothesisId, onBack = null) {
     actions.append(add);
   });
   detail.append(actions);
-  target.append(detail, evidenceElement('h4', '', 'Supporting Evidence'));
-  asArray(payload.supporting_evidence).forEach((item) => {
-    target.append(renderReasoningEvidence(item, 'supporting', hypothesisId));
-  });
-  target.append(evidenceElement('h4', '', 'Contradicting Evidence'));
-  asArray(payload.contradicting_evidence).forEach((item) => {
-    target.append(renderReasoningEvidence(item, 'contradicting', hypothesisId));
-  });
-  target.append(evidenceElement('h4', '', 'Append-only Assessment History'));
-  asArray(payload.related_decisions).forEach((item) => {
-    target.append(renderWebDecision(item));
-  });
+  target.append(detail);
+  appendInvestigationRecords(
+    target, 'Supporting Evidence', asArray(payload.supporting_evidence),
+    (item) => renderReasoningEvidence(item, 'supporting', hypothesisId), 'No supporting evidence linked.',
+  );
+  appendInvestigationRecords(
+    target, 'Contradicting Evidence', asArray(payload.contradicting_evidence),
+    (item) => renderReasoningEvidence(item, 'contradicting', hypothesisId), 'No contradicting evidence linked.',
+  );
+  appendInvestigationRecords(
+    target, 'Append-only Assessment History', asArray(payload.related_decisions),
+    renderWebDecision, 'No assessments recorded.',
+  );
   if (!payload.source_details_available) {
     target.append(evidenceElement(
       'div',

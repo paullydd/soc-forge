@@ -251,7 +251,7 @@ function renderSupersedeFindingForm(finding) {
   target.appendChild(form);
 }
 
-async function openFinding(findingId, investigationId = null, onBack = null) {
+async function openFinding(findingId, investigationId = null, onBack = null, backLabel = 'Back to findings') {
   const target = document.querySelector('#findingWorkspace');
   const payload = await investigationRequest(
     'GET', `${findingBase(investigationId)}/${encodeURIComponent(findingId)}`,
@@ -260,7 +260,7 @@ async function openFinding(findingId, investigationId = null, onBack = null) {
   const finding = payload.finding;
   target.replaceChildren();
   if (onBack) {
-    const back = findingNode('button', 'Back to findings');
+    const back = findingNode('button', backLabel);
     back.type = 'button';
     back.addEventListener('click', onBack);
     target.appendChild(back);
