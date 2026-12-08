@@ -27,7 +27,7 @@ Usage: soc <command> [arguments]
 Project commands:
   setup                         Create .venv and install development dependencies
   doctor                        Diagnose Python, project, and optional tool setup
-  dashboard [--ci]              Show test readiness and optional GitHub workflow status
+  dashboard [--watch|--ci]      Show local readiness, watch live, or look up GitHub CI
   preflight                     Check local push readiness
   web [args...]                 Start the local SOC-Forge web UI (default port 8765)
   analyze FILE [args...]        Analyze a telemetry file with SOC-Forge

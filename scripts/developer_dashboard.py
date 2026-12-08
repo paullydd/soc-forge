@@ -12,12 +12,15 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 
 from rich import box
-from rich.console import Console
+from rich.constrain import Constrain
+from rich.console import Console, Group
+from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -75,10 +78,73 @@ def checkout_snapshot() -> tuple[str, str]:
     return head, digest.hexdigest()
 
 
-def receipt_path(kind: str = "") -> Path | None:
+def git_directory() -> Path | None:
     directory = git("rev-parse", "--absolute-git-dir")
+    return Path(directory) if directory else None
+
+
+def receipt_path(kind: str = "") -> Path | None:
+    directory = git_directory()
     suffix = f"-{kind}" if kind else ""
-    return Path(directory) / f"soc-forge-last-test{suffix}.json" if directory else None
+    return directory / f"soc-forge-last-test{suffix}.json" if directory else None
+
+
+@contextmanager
+def active_test_run(scope: str, commit: str, started: float):
+    if os.name != "posix":
+        yield
+        return
+    import fcntl
+
+    directory = git_directory()
+    if directory is None:
+        yield
+        return
+    try:
+        marker = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", prefix="soc-forge-active-test-", dir=directory,
+        )
+    except OSError:
+        yield
+        return
+    with marker:
+        try:
+            fcntl.flock(marker.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            json.dump({"scope": scope, "commit": commit, "started": started}, marker)
+            marker.flush()
+        except OSError:
+            pass
+        yield
+
+
+def active_tests() -> list[dict]:
+    if os.name != "posix":
+        return []
+    import fcntl
+
+    directory = git_directory()
+    if directory is None:
+        return []
+    tests = []
+    for path in directory.glob("soc-forge-active-test-*"):
+        try:
+            with path.open(encoding="utf-8") as stream:
+                try:
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    run = json.load(stream)
+                    if (isinstance(run, dict) and isinstance(run.get("started"), (int, float))
+                            and isinstance(run.get("scope"), str) and isinstance(run.get("commit"), str)):
+                        tests.append(run)
+        except (OSError, ValueError):
+            continue
+    return sorted(tests, key=lambda run: run["started"])
+
+
+def running_label(run: dict) -> str:
+    elapsed = max(0, int(monotonic() - run["started"]))
+    minutes, seconds = divmod(elapsed, 60)
+    return f"{run['scope']} · {run['commit'] or 'Unknown commit'} · {minutes}:{seconds:02d}"
 
 
 def save_receipt(receipt: dict, kind: str) -> None:
@@ -232,18 +298,19 @@ def run_tests(args: list[str]) -> int:
                       width=min(console.width, 104))
 
     started = monotonic()
-    code, tally = invoke_pytest([*reporter, *test_args], symbols)
-    elapsed = monotonic() - started
-    minutes, centiseconds = divmod(round(elapsed * 100), 6000)
-    wall_time = f"{minutes}:{centiseconds / 100:05.2f}"
-    record_test_run({
-        "result": "PASSED" if code == 0 else "INTERRUPTED" if code == 130 else f"EXIT {code}",
-        "scope": scope,
-        "elapsed": wall_time,
-        "completed": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "commit": commit,
-        "snapshot": list(start) if start[1] and checkout_snapshot() == start else None,
-    }, kind)
+    with active_test_run(scope, commit, started):
+        code, tally = invoke_pytest([*reporter, *test_args], symbols)
+        elapsed = monotonic() - started
+        minutes, centiseconds = divmod(round(elapsed * 100), 6000)
+        wall_time = f"{minutes}:{centiseconds / 100:05.2f}"
+        record_test_run({
+            "result": "PASSED" if code == 0 else "INTERRUPTED" if code == 130 else f"EXIT {code}",
+            "scope": scope,
+            "elapsed": wall_time,
+            "completed": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "commit": commit,
+            "snapshot": list(start) if start[1] and checkout_snapshot() == start else None,
+        }, kind)
     if console is not None:
         title, accent = {
             0: ("PASSED", "bright_green"),
@@ -290,9 +357,13 @@ def freshness(receipt: dict, snapshot: tuple[str, str]) -> str:
     return "Matches checkout" if recorded == list(snapshot) else "Checkout changed"
 
 
-def test_panel(console: Console, snapshot: tuple[str, str]) -> Panel:
+def testing_rows(snapshot: tuple[str, str], compact: bool = False) -> tuple[list[tuple[str, str]], str]:
+    running = active_tests()
+    rows = [("RUNNING", running_label(run)) for run in running[:2]]
+    if len(running) > 2:
+        rows.append(("", f"+ {len(running) - 2} active runs"))
     legacy = load_receipt()
-    rows = []
+    accent = "bright_yellow" if running else "bright_cyan"
     for kind, label in (("full", "Full suite"), ("focused", "Focused")):
         receipt = load_receipt(kind)
         if not receipt and legacy.get("scope") == ("Full suite" if kind == "full" else "Custom selection"):
@@ -300,21 +371,32 @@ def test_panel(console: Console, snapshot: tuple[str, str]) -> Panel:
         if not receipt:
             rows.append((label, "No local run recorded"))
             continue
+        status = freshness(receipt, snapshot)
+        if kind == "full" and not running:
+            if receipt["result"] == "PASSED" and status == "Matches checkout":
+                accent = "bright_green"
+            elif receipt["result"] not in ("PASSED", "INTERRUPTED"):
+                accent = "bright_red"
+            else:
+                accent = "bright_yellow"
+        if compact:
+            rows.append((label, f"{receipt['result']} · {receipt['elapsed']} · {status}"))
         finished = receipt["completed"]
         try:
             finished = datetime.fromisoformat(finished).astimezone().strftime("%b %d %H:%M")
         except ValueError:
             pass
-        rows.extend([
-            (label, f"{receipt['result']} · {receipt['elapsed']}"),
-            ("  Tested", f"{receipt['commit'] or 'Unknown'} · {finished}"),
-            ("  Status", freshness(receipt, snapshot)),
-        ])
+        if not compact:
+            rows.extend([
+                (label, f"{receipt['result']} · {receipt['elapsed']}"),
+                ("  Tested", f"{receipt['commit'] or 'Unknown'} · {finished}"),
+                ("  Status", status),
+            ])
         if kind == "full" and receipt["result"] != "PASSED":
             passed = load_receipt("full-passed")
             if passed:
                 rows.append(("  Last pass", f"{passed['commit'] or 'Unknown'} · {freshness(passed, snapshot)}"))
-    return status_panel(console, "TEST READINESS", rows, "bright_cyan")
+    return rows, accent
 
 
 def preflight() -> int:
@@ -437,10 +519,9 @@ def ci_panel(console: Console, head: str, tag: str) -> Panel:
     return status_panel(console, "GITHUB WORKFLOWS", rows, "bright_magenta")
 
 
-def dashboard(show_ci: bool = False) -> None:
+def dashboard_view(console: Console, show_ci: bool = False, watch: bool = False) -> Group:
     from release import current_version
 
-    console = Console()
     width = min(console.width, 104)
     status = git("status", "--short", "--branch").splitlines()
     branch = status[0].removeprefix("## ") if status else "Unavailable"
@@ -453,37 +534,82 @@ def dashboard(show_ci: bool = False) -> None:
     untracked = sum(line.startswith("??") for line in changes)
     distance = git("rev-list", "--count", f"{tag}..HEAD") if tag else ""
 
-    git_card = status_panel(console, "WORKTREE / GIT", [
+    git_rows = [
         ("Branch", branch),
         ("HEAD", head),
         ("Changes", f"{staged} staged · {unstaged} unstaged · {untracked} untracked"
          if changes else "Clean" if status else "Unavailable"),
-        *[("", change) for change in changes[:8]],
-        *([("", f"+ {len(changes) - 8} more · git status --short")] if len(changes) > 8 else []),
-    ], "bright_cyan")
-    test_card = test_panel(console, snapshot)
+    ]
+    limit = 2 if watch else 8
+    git_rows.extend(("", change) for change in changes[:limit])
+    if len(changes) > limit:
+        git_rows.append(("", f"+ {len(changes) - limit} more · git status --short"))
+    test_rows, accent = testing_rows(snapshot, compact=watch)
+    tag_label = f"{tag} · {distance} {'commit' if distance == '1' else 'commits'} to HEAD" if distance else tag or "None on this branch"
+    version = current_version()
 
+    if watch and (console.height < 18 or (width < 88 and console.height < 26)):
+        return Group(
+            Text(f"SOC-FORGE / LIVE  v{version} · Ctrl-C exits", style="bold bright_cyan"),
+            Text(printable(f"Git   {branch} · {git_rows[2][1]}")),
+            *(Text(printable(f"{label.strip():<10} {value}"),
+                   style="bright_yellow" if label == "RUNNING" else "")
+              for label, value in test_rows),
+            Text(printable(f"Release    {tag_label}"), style="bright_blue"),
+        )
+
+    git_card = status_panel(console, "WORKTREE / GIT", git_rows, "bright_cyan")
+    test_card = status_panel(console, "TEST READINESS", test_rows, accent)
     title = Text("SOC-FORGE  /  DEVELOPER DASHBOARD", style="bold bright_cyan")
-    title.append(f"  v{current_version()}", style="dim")
-    console.print(Panel(title, box=panel_border(console), border_style="bright_cyan", width=width))
+    title.append(f"  v{version}", style="dim")
+    if watch:
+        title.append("  ·  LIVE / Ctrl-C exits", style="dim")
+    title_panel = Panel(title, box=panel_border(console), border_style="bright_cyan", width=width)
+    cards = [git_card, test_card]
     if width >= 88:
         grid = Table.grid(expand=True, padding=(0, 1))
         grid.add_column(ratio=3)
         grid.add_column(ratio=2)
         grid.add_row(git_card, test_card)
-        console.print(grid, width=width)
+        cards = [grid]
+    if watch:
+        cards.append(status_panel(console, "RELEASE", [("Latest tag", tag_label)], "bright_blue"))
     else:
-        console.print(git_card, test_card, width=width)
-    console.print(status_panel(console, "WORKFLOW", [
-        ("Review", "git diff  •  git diff --cached"),
-        ("Check", "soc check  •  soc preflight"),
-        ("Test", "soc test <test-file>  •  soc test --rich"),
-        ("Release", "soc release status  •  soc release check"),
-        ("Push", "git push"),
-        ("Latest tag", f"{tag} · {distance} {'commit' if distance == '1' else 'commits'} to HEAD" if distance else tag or "None on this branch"),
-    ], "bright_blue"), width=width)
+        cards.append(status_panel(console, "WORKFLOW", [
+            ("Review", "git diff  •  git diff --cached"),
+            ("Check", "soc check  •  soc preflight"),
+            ("Test", "soc test <test-file>  •  soc test --rich"),
+            ("Release", "soc release status  •  soc release check"),
+            ("Push", "git push"),
+            ("Latest tag", tag_label),
+        ], "bright_blue"))
     if show_ci:
-        console.print(ci_panel(console, snapshot[0], tag), width=width)
+        cards.append(ci_panel(console, snapshot[0], tag))
+    return Group(title_panel, *cards)
+
+
+def dashboard(show_ci: bool = False, watch: bool = False) -> int:
+    console = Console()
+    if not watch:
+        console.print(dashboard_view(console, show_ci), width=min(console.width, 104))
+        return 0
+    if not console.is_terminal or os.environ.get("TERM") == "dumb":
+        print("soc dashboard --watch needs an interactive terminal.", file=sys.stderr)
+        return 2
+    def frame() -> Constrain:
+        return Constrain(dashboard_view(console, watch=True), width=min(console.width, 104))
+
+    live = Live(console=console, screen=True, auto_refresh=False, vertical_overflow="crop")
+    try:
+        live.update(frame())
+        live.start(refresh=True)
+        while True:
+            sleep(2)
+            live.update(frame(), refresh=True)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        live.stop()
 
 
 if __name__ == "__main__":
@@ -496,5 +622,8 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["compact-worker"]:
         sys.exit(compact_worker(Path(sys.argv[2]), sys.argv[3] == "symbols", sys.argv[4:]))
     parser = argparse.ArgumentParser(prog="soc dashboard")
-    parser.add_argument("--ci", action="store_true", help="Look up GitHub workflow status")
-    dashboard(parser.parse_args().ci)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ci", action="store_true", help="Look up GitHub workflow status")
+    mode.add_argument("--watch", action="store_true", help="Refresh the local dashboard every two seconds")
+    args = parser.parse_args()
+    sys.exit(dashboard(args.ci, args.watch))

@@ -67,6 +67,11 @@ and the release workflow for the latest reachable version tag. This lookup
 uses `gh`, the GitHub.com `origin` remote, network access, and existing GitHub
 CLI authentication. The plain dashboard stays local.
 
+Run `soc dashboard --watch` in a split terminal pane for a local view that
+refreshes every two seconds. On macOS and Linux it shows active `soc test` runs
+and elapsed time alongside completed results. Use Ctrl-C to close the view.
+Run `soc dashboard --ci` separately when you want a GitHub snapshot.
+
 ```bash
 soc dashboard
 soc test tests/test_web_app.py
