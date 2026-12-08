@@ -288,17 +288,36 @@ function renderExportCenter() {
   const notice = infoNode('div', undefined, 'reporting-handoff-boundary');
   notice.append(infoNode('strong', 'Existing artifacts only'), infoNode('span', 'Reporting does not transform, regenerate, or create a second Investigation Handoff.'));
   target.append(notice);
-  appendReportingPages(target, state.reporting.exports, (artifact) => {
-    const row = infoNode('div', undefined, 'information-record');
-    row.append(infoNode('h3', artifact.filename), infoNode('span', artifact.available ? 'Available' : 'Unavailable', artifact.available ? 'state-ready' : 'state-unknown'));
-    if (artifact.available) row.append(reportLink(artifact.filename, 'Open artifact'));
-    return row;
-  });
+  const artifacts = state.reporting.exports;
+  const available = artifacts.filter((artifact) => artifact.available);
+  const unavailable = artifacts.filter((artifact) => !artifact.available);
   const handoff = infoNode('div', undefined, 'information-record');
   handoff.append(infoNode('h3', 'Investigation Handoff'), infoNode('p', 'Open an Investigation to preview or export its authoritative structured Handoff.'));
-  const button = infoNode('button', 'Open Investigations'); button.type = 'button'; button.addEventListener('click', () => setView('investigations'));
+  const button = infoNode('button', 'Open Investigations');
+  button.type = 'button';
+  button.addEventListener('click', () => setView('investigations'));
   handoff.append(button);
   target.append(handoff);
+
+  const downloads = infoNode('section', undefined, 'information-section');
+  downloads.append(infoNode('h3', 'Available artifacts'));
+  if (!available.length) {
+    downloads.append(infoNode('p', 'No supported artifacts are available.', 'muted'));
+  }
+  appendReportingPages(downloads, available, (artifact) => {
+    const row = infoNode('div', undefined, 'information-record');
+    row.append(infoNode('h4', artifact.filename), reportLink(artifact.filename, 'Open artifact'));
+    return row;
+  });
+  target.append(downloads);
+
+  if (unavailable.length) {
+    const missing = infoNode('details', undefined, 'panel summary-disclosure');
+    const filenames = infoNode('ul');
+    unavailable.forEach((artifact) => filenames.append(infoNode('li', artifact.filename, 'technical-id')));
+    missing.append(infoNode('summary', `Unavailable artifacts (${unavailable.length})`), filenames);
+    target.append(missing);
+  }
 }
 
 function renderReportingWorkspace() {

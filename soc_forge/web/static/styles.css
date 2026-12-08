@@ -455,7 +455,9 @@ th { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; fon
 #investigationReport .information-toolbar select { width: 100%; min-width: 0; }
 #investigationReport .information-row p { margin: 0; }
 
-#exportCenter > .information-record { margin-top: var(--space-3); }
+#exportCenter { display: grid; gap: var(--space-3); }
+#exportCenter .information-record > h4 { margin: 0; }
+#exportCenter .information-record > button { justify-self: start; }
 .information-record { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); overflow-wrap: anywhere; }
 .information-record p { margin: 0; }
 .information-link { width: fit-content; color: var(--accent); }
