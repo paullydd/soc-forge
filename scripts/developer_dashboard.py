@@ -205,10 +205,48 @@ CHECK_OUTCOMES = (
 )
 
 
-def compact_worker(path: Path, use_symbols: bool, args: list[str]) -> int:
+def verification_worker(path: Path, use_symbols: bool, failed_only: bool, args: list[str]) -> int:
     import pytest
 
     class VerificationReport:
+        def __init__(self):
+            self.cached_failures = ()
+            self.empty_message = "No cached failures to rerun."
+
+        def pytest_sessionstart(self, session):
+            if failed_only:
+                cache = getattr(session.config, "cache", None)
+                failures = cache.get("cache/lastfailed", {}) if cache else {}
+                if isinstance(failures, dict):
+                    self.cached_failures = tuple(key for key, failed in failures.items() if failed)
+
+        @pytest.hookimpl(tryfirst=True)
+        def pytest_collection(self, session):
+            if failed_only and not self.cached_failures:
+                return True  # Short-circuit collection when pytest has no failed IDs.
+            return None
+
+        @pytest.hookimpl(wrapper=True, tryfirst=True)
+        def pytest_collection_modifyitems(self, config, items):
+            result = yield
+            if failed_only:
+                # Native --lf can fall back to the whole selection for stale IDs.
+                # Accept children of a cached collector that now loads successfully.
+                self.empty_message = "No selected tests match pytest's cached failures."
+                selected, deselected = [], []
+                cached = set(self.cached_failures)
+                for item in items:
+                    nodeid = item.nodeid
+                    file_id = nodeid.split("::", 1)[0]
+                    if nodeid in cached or file_id in cached:
+                        selected.append(item)
+                    else:
+                        deselected.append(item)
+                items[:] = selected
+                if deselected:
+                    config.hook.pytest_deselected(items=deselected)
+            return result
+
         @pytest.hookimpl(wrapper=True)
         def pytest_report_teststatus(self, report, config):
             status = yield
@@ -221,15 +259,16 @@ def compact_worker(path: Path, use_symbols: bool, args: list[str]) -> int:
         def pytest_sessionfinish(self, session, exitstatus):
             result = yield
             terminal = session.config.pluginmanager.getplugin("terminalreporter")
-            if terminal is not None:
-                tally = {
-                    label: len(terminal.stats.get(category, ()))
-                    for category, label in CHECK_OUTCOMES
-                }
-                try:
-                    path.write_text(json.dumps(tally), encoding="utf-8")
-                except OSError:
-                    pass
+            report = {
+                label: len(terminal.stats.get(category, ()))
+                for category, label in CHECK_OUTCOMES
+            } if terminal else {}
+            if failed_only and session.exitstatus == pytest.ExitCode.NO_TESTS_COLLECTED:
+                report["empty_message"] = self.empty_message
+            try:
+                path.write_text(json.dumps(report), encoding="utf-8")
+            except OSError:
+                pass
             return result
 
     # Match the local imports available in python -m pytest.
@@ -237,7 +276,7 @@ def compact_worker(path: Path, use_symbols: bool, args: list[str]) -> int:
     return pytest.main(args, plugins=[VerificationReport()])
 
 
-def invoke_pytest(args: list[str], symbols: bool | None) -> tuple[int, dict]:
+def invoke_pytest(args: list[str], symbols: bool | None, failed_only: bool = False) -> tuple[int, dict]:
     def call(command: list[str]) -> int:
         try:
             code = subprocess.call([sys.executable, *command])
@@ -245,11 +284,12 @@ def invoke_pytest(args: list[str], symbols: bool | None) -> tuple[int, dict]:
             return 130
         return 128 - code if code < 0 else code
 
-    if symbols is None:
+    if symbols is None and not failed_only:
         return call(["-m", "pytest", *args]), {}
     with tempfile.TemporaryDirectory(prefix="soc-test-") as directory:
         report = Path(directory) / "verification.json"
-        code = call([__file__, "compact-worker", str(report), "symbols" if symbols else "ascii", *args])
+        code = call([__file__, "verification-worker", str(report), "symbols" if symbols else "ascii",
+                     "failed" if failed_only else "all", *args])
         try:
             tally = json.loads(report.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -258,8 +298,15 @@ def invoke_pytest(args: list[str], symbols: bool | None) -> tuple[int, dict]:
 
 
 def run_tests(args: list[str]) -> int:
-    mode = args[0] if args and args[0] in ("--compact", "--rich") else None
-    test_args = args[1:] if mode else args
+    mode = None
+    failed_only = False
+    test_args = list(args)
+    while test_args and test_args[0] in ("--compact", "--rich", "--failed"):
+        option = test_args.pop(0)
+        if option == "--failed":
+            failed_only = True
+        else:
+            mode = option
     console = Console() if sys.stdout.isatty() else None
     if mode == "--rich":
         reporter = ["--rich"]
@@ -273,8 +320,8 @@ def run_tests(args: list[str]) -> int:
     symbols = None
     if console is not None and reporter_name == "Compact":
         symbols = not console.options.ascii_only and os.environ.get("TERM") != "dumb"
-    full_suite = not test_args and not os.environ.get("PYTEST_ADDOPTS", "").strip()
-    scope = "Full suite" if full_suite else "Custom selection"
+    full_suite = not failed_only and not test_args and not os.environ.get("PYTEST_ADDOPTS", "").strip()
+    scope = "Failed tests" if failed_only else "Full suite" if full_suite else "Custom selection"
     kind = "full" if full_suite else "focused"
     start = checkout_snapshot()
     commit = git("rev-parse", "--short", start[0]) if start[0] else ""
@@ -297,9 +344,14 @@ def run_tests(args: list[str]) -> int:
         console.print(status_panel(console, "SOC-FORGE  /  VERIFICATION", rows, "bright_cyan"),
                       width=min(console.width, 104))
 
+    selection = ["--last-failed", "--last-failed-no-failures=none"] if failed_only else []
     started = monotonic()
     with active_test_run(scope, commit, started):
-        code, tally = invoke_pytest([*reporter, *test_args], symbols)
+        code, tally = invoke_pytest([*reporter, *selection, *test_args], symbols, failed_only)
+        empty_message = tally.pop("empty_message", None)
+        if code == 5 and empty_message:
+            print(empty_message)
+            return 0
         elapsed = monotonic() - started
         minutes, centiseconds = divmod(round(elapsed * 100), 6000)
         wall_time = f"{minutes}:{centiseconds / 100:05.2f}"
@@ -619,8 +671,10 @@ if __name__ == "__main__":
         sys.exit(preflight())
     if sys.argv[1:2] == ["test"]:
         sys.exit(run_tests(sys.argv[2:]))
-    if sys.argv[1:2] == ["compact-worker"]:
-        sys.exit(compact_worker(Path(sys.argv[2]), sys.argv[3] == "symbols", sys.argv[4:]))
+    if sys.argv[1:2] == ["verification-worker"]:
+        sys.exit(verification_worker(
+            Path(sys.argv[2]), sys.argv[3] == "symbols", sys.argv[4] == "failed", sys.argv[5:],
+        ))
     parser = argparse.ArgumentParser(prog="soc dashboard")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ci", action="store_true", help="Look up GitHub workflow status")

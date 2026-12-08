@@ -89,6 +89,12 @@ Use `soc test --compact` to select the same progress format in redirected logs,
 or `soc test --rich` for the Rich reporter. Redirected `soc test` output keeps
 the standard concise pytest format by default.
 
+Use `soc test --failed` after a failed run to rerun pytest's cached failures.
+Combine it with either reporter, for example `soc test --compact --failed`.
+Reruns are recorded as focused results. If the cache has no failures, or none
+match the selection, the command exits successfully without running tests or
+replacing a recorded result.
+
 Each worktree keeps its own last-test result in Git metadata. Use the existing
 Git commands to review, commit, and push when ready.
 
