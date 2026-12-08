@@ -2,7 +2,7 @@ import analyst_console
 from soc_forge.menus.investigations import render_case_detail
 
 
-def test_open_case_wraps_detail_and_pauses_once(monkeypatch, capsys):
+def test_open_case_brief_and_full_details_wrap_and_pause_once(monkeypatch, capsys):
     identifier = "host-" + "x" * 60
     case = {
         "header": {
@@ -20,6 +20,15 @@ def test_open_case_wraps_detail_and_pauses_once(monkeypatch, capsys):
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setenv("COLUMNS", "24")
     monkeypatch.setattr(analyst_console, "clear_screen", lambda: calls.append("clear"))
+
+    def choose(_prompt):
+        brief = capsys.readouterr().out
+        assert "Case Brief" in brief
+        assert "Timeline:" in brief and "Evidence:" in brief
+        assert "Generated event" not in brief and "Analyst note" not in brief
+        return "1"
+
+    monkeypatch.setattr("builtins.input", choose)
 
     def pause():
         calls.append("pause")
@@ -39,7 +48,7 @@ def test_open_case_wraps_detail_and_pauses_once(monkeypatch, capsys):
 
     analyst_console.open_case(case)
 
-    assert calls == ["clear", "pause"]
+    assert calls == ["clear", "clear", "pause"]
 
 
 def test_generated_case_surfaces_identity_and_triage_before_timeline():
@@ -67,3 +76,22 @@ def test_generated_case_surfaces_identity_and_triage_before_timeline():
 
     case["summary"] = case["case_quality"]["executive_summary"]
     assert render_case_detail(case, width=48, ansi=False).count("Generated case brief") == 1
+
+
+def test_case_brief_caps_long_summary_and_guidance():
+    case = {
+        "case_quality": {
+            "executive_summary": "Long summary " * 50,
+            "containment_guidance": ["Long review " * 50, "Second recommendation"],
+        },
+        "timeline": ["Timeline detail"] * 10,
+        "evidence": ["Evidence detail"] * 20,
+    }
+
+    output = render_case_detail(case, width=42, ansi=False, unicode=False, brief=True)
+
+    assert len(output.splitlines()) <= 14
+    assert "Timeline: 10" in output and "Evidence: 20" in output
+    assert "Second recommendation" not in output
+    assert output.count("...") == 2
+    assert all(len(line) <= 42 for line in output.splitlines())

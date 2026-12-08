@@ -3,6 +3,7 @@ from textwrap import TextWrapper
 from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
 from soc_forge.ui.terminal import (
+    ansi_safe_truncate,
     render_breadcrumb,
     render_grouped_menu,
     render_message_block,
@@ -105,7 +106,16 @@ def _case_evidence_rows(evidence):
             yield str(item)
 
 
-def render_case_detail(case, *, width=None, ansi=None, unicode=True):
+def _case_preview(text, width, limit):
+    wrapper = TextWrapper(width=width - 4, break_on_hyphens=False)
+    lines = wrapper.wrap(" ".join(strip_ansi(text).split()))
+    if len(lines) > limit:
+        lines = lines[:limit]
+        lines[-1] = ansi_safe_truncate(lines[-1] + "...", width - 4)
+    return lines
+
+
+def render_case_detail(case, *, width=None, ansi=None, unicode=True, brief=False):
     width = resolve_terminal_width(width)
     style = {"width": width, "ansi": ansi, "unicode": unicode}
     title, threat, score = _case_identity(case, "UNKNOWN CASE")
@@ -124,13 +134,24 @@ def render_case_detail(case, *, width=None, ansi=None, unicode=True):
         quality = {}
     executive = quality.get("executive_summary") or case.get("executive_summary")
     summary = case.get("summary", case.get("analyst_summary", case.get("story", "")))
+    findings = quality.get("key_findings")
+    guidance = quality.get("containment_guidance") or case.get("containment_guidance")
+    timeline = case.get("timeline", [])
+    evidence = case.get("evidence", [])
+
+    if brief:
+        rows = _case_preview(executive or summary or "No case summary available.", width, 3)
+        if isinstance(guidance, (list, tuple)) and guidance:
+            rows.extend(_case_preview(f"Suggested review: {guidance[0]}", width, 2))
+        rows.append(f"Timeline: {len(timeline or [])} · Evidence: {len(evidence or [])}")
+        panels.append(_render_case_panel("Case Brief", rows, **style))
+        return "\n\n".join(panels)
+
     if executive:
         panels.append(_render_case_panel("Executive Summary", (executive,), **style))
     elif summary:
         panels.append(_render_case_panel("Analyst Summary", (summary,), **style))
 
-    findings = quality.get("key_findings")
-    guidance = quality.get("containment_guidance") or case.get("containment_guidance")
     for label, items in (("Key Findings", findings), ("Containment Guidance", guidance)):
         if isinstance(items, (list, tuple)) and items:
             panels.append(_render_case_panel(label, (f"- {item}" for item in items), **style))
@@ -138,11 +159,9 @@ def render_case_detail(case, *, width=None, ansi=None, unicode=True):
     if executive and summary and executive != summary:
         panels.append(_render_case_panel("Analyst Summary", (summary,), **style))
 
-    timeline = case.get("timeline", [])
     if timeline:
         panels.append(_render_case_panel("Timeline", map(_case_timeline_row, timeline), **style))
 
-    evidence = case.get("evidence", [])
     if evidence:
         panels.append(_render_case_panel("Evidence", _case_evidence_rows(evidence), **style))
 

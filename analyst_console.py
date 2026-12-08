@@ -236,8 +236,17 @@ def view_cases():
 
 def open_case(case):
     clear_screen()
-    print(render_case_detail(case))
-    pause()
+    print(render_case_detail(case, brief=True))
+    while True:
+        choice = input("\n[1] Full case details\nEnter to return: ").strip()
+        if not choice:
+            return
+        if choice == "1":
+            clear_screen()
+            print(render_case_detail(case))
+            pause()
+            return
+        error("Invalid option.")
 
 
 def clear_screen():
