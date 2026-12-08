@@ -109,12 +109,33 @@ def render_case_detail(case, *, width=None, ansi=None, unicode=True):
     width = resolve_terminal_width(width)
     style = {"width": width, "ansi": ansi, "unicode": unicode}
     title, threat, score = _case_identity(case, "UNKNOWN CASE")
-    panels = [_render_case_panel(
-        "Case Details", (title, f"Threat Level: {threat}", f"Risk Score: {score}"), **style
-    )]
+    identity = [title, f"Threat Level: {threat}", f"Risk Score: {score}"]
+    for label, value in (
+        ("Case ID", case.get("case_id") or case.get("id")),
+        ("Status", case.get("status")),
+        ("Owner", case.get("owner")),
+    ):
+        if value:
+            identity.append(f"{label}: {value}")
+    panels = [_render_case_panel("Case Details", identity, **style)]
 
+    quality = case.get("case_quality")
+    if not isinstance(quality, dict):
+        quality = {}
+    executive = quality.get("executive_summary") or case.get("executive_summary")
     summary = case.get("summary", case.get("analyst_summary", case.get("story", "")))
-    if summary:
+    if executive:
+        panels.append(_render_case_panel("Executive Summary", (executive,), **style))
+    elif summary:
+        panels.append(_render_case_panel("Analyst Summary", (summary,), **style))
+
+    findings = quality.get("key_findings")
+    guidance = quality.get("containment_guidance") or case.get("containment_guidance")
+    for label, items in (("Key Findings", findings), ("Containment Guidance", guidance)):
+        if isinstance(items, (list, tuple)) and items:
+            panels.append(_render_case_panel(label, (f"- {item}" for item in items), **style))
+
+    if executive and summary and executive != summary:
         panels.append(_render_case_panel("Analyst Summary", (summary,), **style))
 
     timeline = case.get("timeline", [])

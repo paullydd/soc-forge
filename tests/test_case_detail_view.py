@@ -1,4 +1,5 @@
 import analyst_console
+from soc_forge.menus.investigations import render_case_detail
 
 
 def test_open_case_wraps_detail_and_pauses_once(monkeypatch, capsys):
@@ -39,3 +40,30 @@ def test_open_case_wraps_detail_and_pauses_once(monkeypatch, capsys):
     analyst_console.open_case(case)
 
     assert calls == ["clear", "pause"]
+
+
+def test_generated_case_surfaces_identity_and_triage_before_timeline():
+    case = {
+        "case_id": "CASE-001",
+        "status": "New",
+        "owner": "Analyst",
+        "summary": "Original case narrative",
+        "case_quality": {
+            "executive_summary": "Generated case brief",
+            "key_findings": ["Unexpected login"],
+            "containment_guidance": ["Check the approval record"],
+        },
+        "timeline": [{"time": "07:15", "title": "Login observed"}],
+    }
+
+    output = render_case_detail(case, width=48, ansi=False, unicode=False)
+
+    for text in ("Case ID: CASE-001", "Status: New", "Owner: Analyst", "Generated case brief",
+                 "Unexpected login", "Check the approval record", "Original case narrative"):
+        assert text in output
+    assert output.index("Executive Summary") < output.index("Key Findings")
+    assert output.index("Containment Guidance") < output.index("Timeline")
+    assert all(len(line) <= 48 for line in output.splitlines())
+
+    case["summary"] = case["case_quality"]["executive_summary"]
+    assert render_case_detail(case, width=48, ansi=False).count("Generated case brief") == 1
