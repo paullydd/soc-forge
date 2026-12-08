@@ -74,28 +74,38 @@ def load_receipt() -> dict:
 
 
 def run_tests(args: list[str]) -> int:
-    rich = args[:1] == ["--rich"]
-    test_args = args[1:] if rich else args
-    reporter = "--rich" if rich else "-q"
+    mode = args[0] if args and args[0] in ("--compact", "--rich") else None
+    test_args = args[1:] if mode else args
+    console = Console() if sys.stdout.isatty() else None
+    if mode == "--rich":
+        reporter = ["--rich"]
+        reporter_name = "Rich"
+    elif mode == "--compact" or console is not None:
+        reporter = ["-q", "-o", "console_output_style=count"]
+        reporter_name = "Compact"
+    else:
+        reporter = ["-q"]
+        reporter_name = "Concise"
     commit = git("rev-parse", "--short", "HEAD")
     scope = "Custom selection" if test_args else "Full suite"
-    console = Console() if sys.stdout.isatty() else None
     if console is not None:
         branch = git("branch", "--show-current") or ("Detached HEAD" if commit else "Unavailable")
         rows = [
             ("Scope", scope),
-            ("Reporter", "Rich" if rich else "Concise"),
+            ("Reporter", reporter_name),
             ("Branch", branch),
             ("Commit", commit or "Unknown"),
         ]
         if test_args:
             rows.append(("Pytest args", shlex.join(test_args)))
+        if reporter_name == "Compact":
+            rows.append(("Markers", ". passed   F failed   s skipped   E error"))
         console.print(status_panel(console, "SOC-FORGE  /  TEST RUN", rows, "bright_cyan"),
                       width=min(console.width, 104))
 
     started = monotonic()
     try:
-        code = subprocess.call([sys.executable, "-m", "pytest", reporter, *test_args])
+        code = subprocess.call([sys.executable, "-m", "pytest", *reporter, *test_args])
     except KeyboardInterrupt:
         code = 130
     if code < 0:

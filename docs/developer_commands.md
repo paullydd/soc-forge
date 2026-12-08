@@ -61,9 +61,14 @@ soc dashboard
 ```
 
 In an interactive terminal, `soc test` shows the branch, starting commit, and
-test selection above pytest's output. It shows the result, wall-clock duration,
-and exit code when pytest finishes. Redirected output keeps pytest's original
-format.
+test selection above compact pytest progress. Outcome markers appear as tests
+run, and each progress row shows the completed and collected counts. Failures
+still include their pytest tracebacks. The final panel shows the result,
+wall-clock duration, and exit code.
+
+Use `soc test --compact` to select the same progress format in redirected logs,
+or `soc test --rich` for the Rich reporter. Redirected `soc test` output keeps
+the standard concise pytest format by default.
 
 Each worktree keeps its own last-test result in Git metadata. Use the existing
 Git commands to review, commit, and push when ready.

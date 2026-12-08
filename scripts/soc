@@ -31,7 +31,8 @@ Project commands:
   web [args...]                 Start the local SOC-Forge web UI (default port 8765)
   analyze FILE [args...]        Analyze a telemetry file with SOC-Forge
   demo [scenario]               Generate and analyze attack_chain or detection_lab
-  test [--rich|pytest args...]   Run focused tests quietly or the full suite with Rich
+  test [--compact|--rich] [args...]
+                                Run pytest with compact progress or the Rich reporter
   check                         Check Python syntax and whitespace
   coverage                      Show bundled rule coverage
   quality                       Run detection rule quality checks
