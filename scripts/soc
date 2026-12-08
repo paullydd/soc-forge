@@ -27,6 +27,7 @@ Usage: soc <command> [arguments]
 Project commands:
   setup                         Create .venv and install development dependencies
   doctor                        Diagnose Python, project, and optional tool setup
+  dashboard                     Show local Git, last test run, and release workflow
   web [args...]                 Start the local SOC-Forge web UI (default port 8765)
   analyze FILE [args...]        Analyze a telemetry file with SOC-Forge
   demo [scenario]               Generate and analyze attack_chain or detection_lab
@@ -134,12 +135,11 @@ case "$command_name" in
     "$PYTHON" -m soc_forge.cli --simulate "$scenario" --sim-output "$events_path"
     exec "$PYTHON" -m soc_forge.cli --input "$events_path"
     ;;
+  dashboard)
+    exec "$PYTHON" "$ROOT/scripts/developer_dashboard.py"
+    ;;
   test)
-    if [[ "${1:-}" == "--rich" ]]; then
-      shift
-      exec "$PYTHON" -m pytest --rich "$@"
-    fi
-    exec "$PYTHON" -m pytest -q "$@"
+    exec "$PYTHON" "$ROOT/scripts/developer_dashboard.py" test "$@"
     ;;
   check)
     git diff --check

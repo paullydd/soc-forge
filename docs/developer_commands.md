@@ -47,6 +47,22 @@ and open a new terminal:
 source ~/Cyber/Projects/soc-forge/scripts/soc-env.sh
 ```
 
+## Developer Dashboard
+
+Run `soc dashboard` for a local snapshot of your branch, working-tree changes,
+latest reachable release tag, and last `soc test` result with wall-clock time.
+The Git comparison uses the upstream information already available locally.
+The last test is historical and can predate current edits.
+
+```bash
+soc dashboard
+soc test tests/test_web_app.py
+soc dashboard
+```
+
+Each worktree keeps its own last-test result in Git metadata. Use the existing
+Git commands to review, commit, and push when ready.
+
 ## Defensive Lab Helpers
 
 `soc scan` accepts only private, loopback, or link-local IP addresses and CIDR
