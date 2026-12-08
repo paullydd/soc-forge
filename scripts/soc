@@ -28,6 +28,7 @@ Project commands:
   setup                         Create .venv and install development dependencies
   doctor                        Diagnose Python, project, and optional tool setup
   dashboard [--ci]              Show test readiness and optional GitHub workflow status
+  preflight                     Check local push readiness
   web [args...]                 Start the local SOC-Forge web UI (default port 8765)
   analyze FILE [args...]        Analyze a telemetry file with SOC-Forge
   demo [scenario]               Generate and analyze attack_chain or detection_lab
@@ -138,6 +139,9 @@ case "$command_name" in
     ;;
   dashboard)
     exec "$PYTHON" "$ROOT/scripts/developer_dashboard.py" "$@"
+    ;;
+  preflight)
+    exec "$PYTHON" "$ROOT/scripts/developer_dashboard.py" preflight "$@"
     ;;
   test)
     exec "$PYTHON" "$ROOT/scripts/developer_dashboard.py" test "$@"

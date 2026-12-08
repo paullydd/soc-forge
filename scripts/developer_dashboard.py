@@ -297,6 +297,77 @@ def test_panel(console: Console, snapshot: tuple[str, str]) -> Panel:
     return status_panel(console, "TEST READINESS", rows, "bright_cyan")
 
 
+def preflight() -> int:
+    console = Console()
+    rows: list[tuple[str, str]] = []
+    next_steps: list[str] = []
+    start = checkout_snapshot()
+
+    def check(label: str, command: list[str], remedy: str) -> None:
+        result = subprocess.run(command, capture_output=True, text=True, errors="replace")
+        rows.append((label, "PASS" if result.returncode == 0 else "FAIL"))
+        if result.returncode:
+            rows.extend(("", line) for line in (result.stderr + result.stdout).splitlines())
+            next_steps.append(remedy)
+
+    root = Path(__file__).resolve().parent
+    shell = str(root / "soc")
+    check("Local checks", [shell, "check"], "Run soc check and fix the reported issues.")
+    check("Release version", [sys.executable, str(root / "release.py"), "check"],
+          "Run soc release check and synchronize the version references.")
+
+    branch = git("branch", "--show-current")
+    status = git("status", "--short", "--branch").splitlines()
+    upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+    if not status:
+        rows.append(("Worktree", "UNAVAILABLE"))
+        next_steps.append("Run git status and resolve the Git error.")
+    elif len(status) > 1:
+        rows.append(("Worktree", f"CHANGES PENDING · {len(status) - 1} status entries"))
+        next_steps.append("Review git status, commit the intended changes, then retest the new commit.")
+    else:
+        rows.append(("Worktree", "Clean"))
+
+    if not branch:
+        rows.append(("Upstream", "No current branch"))
+        next_steps.append("Switch to the branch you intend to push.")
+    elif not upstream:
+        rows.append(("Upstream", "No upstream configured"))
+        next_steps.append("Choose an upstream for this branch and rerun preflight.")
+    else:
+        distance = git("rev-list", "--left-right", "--count", "HEAD...@{upstream}").split()
+        if len(distance) == 2:
+            ahead, behind = map(int, distance)
+            rows.append(("Upstream", f"{upstream} · {ahead} ahead · {behind} behind (local refs)"))
+            if behind:
+                next_steps.append("Review the upstream changes and integrate them before pushing.")
+        else:
+            rows.append(("Upstream", f"{upstream} · comparison unavailable"))
+            next_steps.append("Run git status and verify the upstream comparison.")
+        check("Commit whitespace", ["git", "--no-optional-locks", "diff", "--check", f"{upstream}...HEAD", "--"],
+              "Review git diff --check @{upstream}...HEAD and fix the reported whitespace issues.")
+
+    receipt = load_receipt("full")
+    snapshot = checkout_snapshot()
+    if start != snapshot:
+        rows.append(("Full suite", "UNVERIFIED · checkout changed during preflight"))
+        next_steps.append("Rerun soc preflight after your edits settle.")
+    elif receipt.get("result") == "PASSED" and freshness(receipt, snapshot) == "Matches checkout":
+        rows.append(("Full suite", f"PASS · {receipt['elapsed']} wall time · matches checkout"))
+    else:
+        result = f"{receipt['result']} · {freshness(receipt, snapshot)}" if receipt else "No verified full-suite receipt"
+        rows.append(("Full suite", result))
+        next_steps.append("Run soc test --compact on the commit you intend to push.")
+
+    rows.extend(("Next" if index == 0 else "", step) for index, step in enumerate(next_steps))
+    verdict = "NEEDS ATTENTION" if next_steps else "READY FOR REVIEW"
+    rows.insert(0, ("Status", verdict))
+    console.print(status_panel(console, "SOC-FORGE / PREFLIGHT", rows,
+                               "bright_yellow" if next_steps else "bright_green"),
+                  width=min(console.width, 104))
+    return 1 if next_steps else 0
+
+
 def github_run(repo: str, workflow: str, *filters: str) -> str:
     try:
         result = subprocess.run(
@@ -381,7 +452,7 @@ def dashboard(show_ci: bool = False) -> None:
         console.print(git_card, test_card, width=width)
     console.print(status_panel(console, "WORKFLOW", [
         ("Review", "git diff  •  git diff --cached"),
-        ("Check", "soc check"),
+        ("Check", "soc check  •  soc preflight"),
         ("Test", "soc test <test-file>  •  soc test --rich"),
         ("Release", "soc release status  •  soc release check"),
         ("Push", "git push"),
@@ -392,6 +463,10 @@ def dashboard(show_ci: bool = False) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["preflight"]:
+        parser = argparse.ArgumentParser(prog="soc preflight", description="Check local push readiness.")
+        parser.parse_args(sys.argv[2:])
+        sys.exit(preflight())
     if sys.argv[1:2] == ["test"]:
         sys.exit(run_tests(sys.argv[2:]))
     if sys.argv[1:2] == ["compact-worker"]:

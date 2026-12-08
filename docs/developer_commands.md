@@ -84,6 +84,22 @@ the standard concise pytest format by default.
 Each worktree keeps its own last-test result in Git metadata. Use the existing
 Git commands to review, commit, and push when ready.
 
+## Push Preflight
+
+After committing the changes you intend to push, run the full suite and check
+local readiness:
+
+```bash
+soc test --compact
+soc preflight
+```
+
+Preflight checks Python syntax, whitespace, release version references, the
+worktree, and your locally known upstream. It also requires a passing full-suite
+result that matches the checkout. It exits with status 1 and prints the next
+action when a check needs attention. It uses local Git refs and does not contact
+GitHub.
+
 ## Defensive Lab Helpers
 
 `soc scan` accepts only private, loopback, or link-local IP addresses and CIDR
