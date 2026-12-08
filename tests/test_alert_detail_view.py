@@ -98,11 +98,14 @@ def test_search_alerts_renders_filtered_list_and_opens_selected_result(monkeypat
 
 def test_correlated_alert_renders_evidence_rows_and_stored_mitre_ids():
     alert = {
+        "_source_file": "out/alerts.json",
         "details": {
             "host": "WS-ENG-01",
+            "message": "Recorded detection context",
+            "window_minutes": 15,
             "evidence": [
                 {"rule_id": "SOCF-006", "timestamp": "2026-12-04T18:14:15Z"},
-                {"rule_id": "SOCF-005", "timestamp": "2026-12-04T18:16:15Z"},
+                {"rule_id": "SOCF-005", "timestamp": "2026-12-04T13:16:15-05:00"},
             ],
         },
         "mitre": [
@@ -114,10 +117,30 @@ def test_correlated_alert_renders_evidence_rows_and_stored_mitre_ids():
 
     output = render_alert_detail(alert, width=80, ansi=False)
 
+    assert "Source: out/alerts.json" in output
+    assert output.count("Recorded detection context") == 1
+    assert output.index("Detection Context") < output.index("─ Details ")
     assert "─ Evidence " in output
+    assert "Supporting records: 2" in output
+    assert "Correlation window: 15 min" in output
+    assert "Observed span: 0:02:00" in output
     assert "rule_id: SOCF-006 | timestamp: 2026-12-04T18:14:15Z" in output
-    assert "rule_id: SOCF-005 | timestamp: 2026-12-04T18:16:15Z" in output
+    assert "rule_id: SOCF-005 | timestamp: 2026-12-04T13:16:15-05:00" in output
     assert output.index("SOCF-006") < output.index("SOCF-005")
     assert "T1053 | Persistence | Scheduled Task/Job" in output
     assert "T1021 | Lateral Movement | Remote Services" in output
     assert "│ Execution | Interpreter" in output
+
+
+def test_alert_evidence_does_not_infer_span_from_missing_timestamps():
+    alert = {"details": {"evidence": [
+        {"rule_id": "SOCF-006", "timestamp": "2026-12-04T18:14:15Z"},
+        {"rule_id": "SOCF-005", "timestamp": "invalid"},
+    ]}}
+
+    output = render_alert_detail(alert, width=42, ansi=False, unicode=False)
+
+    assert "Supporting records: 2" in output
+    assert "invalid" in output
+    assert "Observed span" not in output
+    assert all(len(line) <= 42 for line in output.splitlines())

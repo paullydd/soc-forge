@@ -1,6 +1,8 @@
+from datetime import timezone
 from textwrap import TextWrapper
 
 from soc_forge.menus.architecture import show_architecture_notice
+from soc_forge.reconstruct.heuristics import parse_ts
 from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
 from soc_forge.ui.terminal import (
@@ -175,6 +177,23 @@ def render_alert_list(
     return "\n\n".join(sections)
 
 
+def _evidence_timing(evidence, window_minutes):
+    rows = [f"Supporting records: {len(evidence)}"]
+    if window_minutes is not None:
+        rows.append(f"Correlation window: {window_minutes} min")
+    timestamps = [
+        parse_ts(item.get("timestamp")) if isinstance(item, dict) else None
+        for item in evidence
+    ]
+    if len(timestamps) >= 2 and all(timestamp is not None for timestamp in timestamps):
+        comparable = [
+            timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
+            for timestamp in timestamps
+        ]
+        rows.append(f"Observed span: {max(comparable) - min(comparable)}")
+    return rows
+
+
 def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
     width = resolve_terminal_width(width)
     style = {"width": width, "ansi": ansi, "unicode": unicode}
@@ -188,26 +207,36 @@ def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
         f"Risk Score: {alert.get('score', 'N/A')}",
         f"Status: {alert.get('status', 'N/A')}",
         f"Correlation: {alert.get('correlation_id', 'N/A')}",
+        *([f"Source: {alert['_source_file']}"] if alert.get("_source_file") else []),
     ), **style)
     panels = [summary]
 
-    details = alert.get("details") or {}
-    evidence_rows = []
-    detail_rows = []
-    for key, value in details.items():
-        if key == "evidence" and isinstance(value, list) and value:
-            for item in value:
-                if isinstance(item, dict) and item:
-                    evidence_rows.append(" | ".join(
-                        f"{field}: {field_value}" for field, field_value in item.items()
-                    ))
-                else:
-                    evidence_rows.append(str(item))
-        else:
-            detail_rows.append(f"{key}: {value}")
+    details = alert.get("details")
+    if not isinstance(details, dict):
+        details = {}
+    reason = details.get("message") or alert.get("message")
+    if reason:
+        panels.append(_render_alert_panel("Detection Context", (str(reason),), **style))
+
+    evidence = details.get("evidence")
+    evidence = evidence if isinstance(evidence, list) and evidence else []
+    detail_rows = [
+        f"{key}: {value}" for key, value in details.items()
+        if not (key == "message" and value)
+        and not (evidence and key in ("evidence", "window_minutes"))
+    ]
     if detail_rows:
         panels.append(_render_alert_panel("Details", detail_rows, **style))
-    if evidence_rows:
+    if evidence:
+        evidence_rows = _evidence_timing(evidence, details.get("window_minutes"))
+        evidence_rows.append("")
+        for item in evidence:
+            if isinstance(item, dict) and item:
+                evidence_rows.append(" | ".join(
+                    f"{field}: {field_value}" for field, field_value in item.items()
+                ))
+            else:
+                evidence_rows.append(str(item))
         panels.append(_render_alert_panel("Evidence", evidence_rows, **style))
 
     mitre = alert.get("mitre")
