@@ -135,4 +135,4 @@ pytest -q
 
 For one-command developer, defensive lab, and release workflows, see [Developer Commands](docs/developer_commands.md). The release helper synchronizes version references and drafts release notes; review, test, commit, tag, and push each release deliberately.
 
-Current release: **v3.7.0**. SOC-Forge is a local portfolio and analyst workflow platform, not a production monitoring service, hosted SIEM, or remediation engine.
+Current release: **v3.8.0**. SOC-Forge is a local portfolio and analyst workflow platform, not a production monitoring service, hosted SIEM, or remediation engine.

@@ -1,5 +1,28 @@
 # Release Notes
 
+## v3.8.0
+
+**Theme:** Faster navigation and more readable investigation workflows in the web workspace and terminal.
+
+### Web investigations
+
+- Added read-only Investigation Replay, Case Relationships, and entity pivots to the Timeline workbench. Timeline filters keep time, attribution, and search controls together, and filtered activity can be exported as CSV.
+- Added paging across findings, evidence, hypotheses, decisions, response actions, and handoff results. Case and investigation lists support focused browsing, and workspace search narrows relevant lists.
+- Moved routine edits into inline forms for workspace creation, ownership and status, annotations, evidence, reasoning, findings, and response actions. The case header keeps status visible while scrolling.
+- Restored the originating view and selection when returning from drilldowns. Loading and error messages now appear where a request was made, and stale responses no longer replace newer selections. Fixed an investigation detail rendering error caused by reassigned panel IDs.
+
+### Web workspace readability
+
+- Case evidence is paged, and secondary context starts collapsed across case detail, Detection, Operations Queue, Security Analysis, and Reporting. Narrow layouts make it easier to move between selected records and their details.
+- Security Analysis timeline rows wrap on small screens. Entity results appear beside their search flow, relationship details link directly to participating investigations, and ATT&CK technique projections in Hunts can be cleared.
+- The Command Center shows three recent entries by default and keeps additional entries and security context available to expand. System keeps required checks and optional checks that need attention visible.
+- Investigation Reports show active findings up front. Reporting Exports lists available artifacts, groups unavailable files in an expandable section, and links to the Investigation-owned Handoff workflow.
+
+### Terminal
+
+- Shared terminal renderers now handle more investigation, detection, reporting, case, alert, and System screens. Alert detail and report selection use consistent rendering and prompts.
+- Investigation Replay, the graph overview, and entity relationship views use shared presentation for a more consistent experience across terminal widths.
+
 ## v3.7.0
 
 **Theme:** Multi-source telemetry. SOC-Forge now ingests Linux SSH, auditd, and nginx logs alongside Windows events, correlates a web-to-root attack chain across them, and fixes how overlapping correlations become cases.

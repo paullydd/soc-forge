@@ -2,7 +2,7 @@
 
 SOC-Forge is a Python-based security operations platform that demonstrates the full analyst workflow of a small SOC: ingest security telemetry, normalize it, run deterministic detection rules, correlate alerts into cases, open a durable Investigation, select evidence, develop hypotheses, record decisions, reach analyst Findings, track Response Actions, and produce a defensible report or structured Handoff.
 
-The current portfolio package (v3.7.0) is centered on a local analyst web UI with a guided demo path, backed by a shared CLI/web analysis pipeline. It also includes a full-featured terminal analyst console, checked-in sample artifacts, an HTML incident report, rule quality checks, a detection engineering scorecard, and a durable Investigation model that persists analyst reasoning independent of the underlying machine analysis.
+The current portfolio package (v3.8.0) is centered on a local analyst web UI with a guided demo path, backed by a shared CLI/web analysis pipeline. It also includes a full-featured terminal analyst console, checked-in sample artifacts, an HTML incident report, rule quality checks, a detection engineering scorecard, and a durable Investigation model that persists analyst reasoning independent of the underlying machine analysis.
 
 ## What This Project Demonstrates
 
