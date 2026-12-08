@@ -61,10 +61,11 @@ soc dashboard
 ```
 
 In an interactive terminal, `soc test` shows the branch, starting commit, and
-test selection above compact pytest progress. Outcome markers appear as tests
-run, and each progress row shows the completed and collected counts. Failures
-still include their pytest tracebacks. The final panel shows the result,
-wall-clock duration, and exit code.
+test selection in the SOC-Forge Verification panel. Compact progress streams
+color-coded outcome markers and shows completed and collected counts. It uses
+ASCII markers on terminals with limited character support. Failures still
+include their pytest tracebacks. The final panel shows the result, wall-clock
+duration, and exit code, plus outcome totals for interactive compact runs.
 
 Use `soc test --compact` to select the same progress format in redirected logs,
 or `soc test --rich` for the Rich reporter. Redirected `soc test` output keeps

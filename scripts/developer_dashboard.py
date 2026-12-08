@@ -73,6 +73,65 @@ def load_receipt() -> dict:
     ) else {}
 
 
+CHECK_MARKERS = {".": "✓", "F": "×", "s": "–", "E": "!"}
+CHECK_OUTCOMES = (
+    ("passed", "passed"), ("failed", "failed"), ("error", "error"),
+    ("skipped", "skipped"), ("xfailed", "xfail"), ("xpassed", "xpass"),
+)
+
+
+def compact_worker(path: Path, use_symbols: bool, args: list[str]) -> int:
+    import pytest
+
+    class VerificationReport:
+        @pytest.hookimpl(wrapper=True)
+        def pytest_report_teststatus(self, report, config):
+            status = yield
+            if use_symbols and status:
+                category, marker, word = status
+                return category, CHECK_MARKERS.get(marker, marker), word
+            return status
+
+        @pytest.hookimpl(wrapper=True, tryfirst=True)
+        def pytest_sessionfinish(self, session, exitstatus):
+            result = yield
+            terminal = session.config.pluginmanager.getplugin("terminalreporter")
+            if terminal is not None:
+                tally = {
+                    label: len(terminal.stats.get(category, ()))
+                    for category, label in CHECK_OUTCOMES
+                }
+                try:
+                    path.write_text(json.dumps(tally), encoding="utf-8")
+                except OSError:
+                    pass
+            return result
+
+    # Match the local imports available in python -m pytest.
+    sys.path.insert(0, os.getcwd())
+    return pytest.main(args, plugins=[VerificationReport()])
+
+
+def invoke_pytest(args: list[str], symbols: bool | None) -> tuple[int, dict]:
+    def call(command: list[str]) -> int:
+        try:
+            code = subprocess.call([sys.executable, *command])
+        except KeyboardInterrupt:
+            return 130
+        return 128 - code if code < 0 else code
+
+    if symbols is None:
+        return call(["-m", "pytest", *args]), {}
+    with tempfile.TemporaryDirectory(prefix="soc-test-") as directory:
+        report = Path(directory) / "verification.json"
+        code = call([__file__, "compact-worker", str(report), "symbols" if symbols else "ascii", *args])
+        try:
+            tally = json.loads(report.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            tally = {}
+        return code, tally
+
+
 def run_tests(args: list[str]) -> int:
     mode = args[0] if args and args[0] in ("--compact", "--rich") else None
     test_args = args[1:] if mode else args
@@ -86,6 +145,9 @@ def run_tests(args: list[str]) -> int:
     else:
         reporter = ["-q"]
         reporter_name = "Concise"
+    symbols = None
+    if console is not None and reporter_name == "Compact":
+        symbols = not console.options.ascii_only and os.environ.get("TERM") != "dumb"
     commit = git("rev-parse", "--short", "HEAD")
     scope = "Custom selection" if test_args else "Full suite"
     if console is not None:
@@ -98,18 +160,17 @@ def run_tests(args: list[str]) -> int:
         ]
         if test_args:
             rows.append(("Pytest args", shlex.join(test_args)))
-        if reporter_name == "Compact":
-            rows.append(("Markers", ". passed   F failed   s skipped   E error"))
-        console.print(status_panel(console, "SOC-FORGE  /  TEST RUN", rows, "bright_cyan"),
+        if symbols is not None:
+            markers = CHECK_MARKERS if symbols else {key: key for key in CHECK_MARKERS}
+            rows.append(("Markers", "   ".join(
+                f"{markers[key]} {label}"
+                for key, label in ((".", "passed"), ("F", "failed"), ("s", "skipped"), ("E", "error"))
+            )))
+        console.print(status_panel(console, "SOC-FORGE  /  VERIFICATION", rows, "bright_cyan"),
                       width=min(console.width, 104))
 
     started = monotonic()
-    try:
-        code = subprocess.call([sys.executable, "-m", "pytest", *reporter, *test_args])
-    except KeyboardInterrupt:
-        code = 130
-    if code < 0:
-        code = 128 - code
+    code, tally = invoke_pytest([*reporter, *test_args], symbols)
     elapsed = monotonic() - started
     minutes, centiseconds = divmod(round(elapsed * 100), 6000)
     wall_time = f"{minutes}:{centiseconds / 100:05.2f}"
@@ -126,10 +187,16 @@ def run_tests(args: list[str]) -> int:
             1: ("FAILED", "bright_red"),
             130: ("INTERRUPTED", "bright_yellow"),
         }.get(code, (f"PYTEST EXIT {code}", "bright_yellow"))
-        console.print(status_panel(console, f"SOC-FORGE  /  {title}", [
-            ("Wall time", wall_time),
-            ("Exit code", str(code)),
-        ], accent), width=min(console.width, 104))
+        rows = [("Wall time", wall_time), ("Exit code", str(code))]
+        separator = " · " if symbols else " | "
+        counts = separator.join(
+            f"{count} {'errors' if label == 'error' and count != 1 else label}"
+            for label, count in tally.items() if count
+        )
+        if counts:
+            rows.insert(0, ("Checks", counts))
+        console.print(status_panel(console, f"SOC-FORGE  /  {title}", rows, accent),
+                      width=min(console.width, 104))
     return code
 
 
@@ -204,4 +271,6 @@ def dashboard() -> None:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["test"]:
         sys.exit(run_tests(sys.argv[2:]))
+    if sys.argv[1:2] == ["compact-worker"]:
+        sys.exit(compact_worker(Path(sys.argv[2]), sys.argv[3] == "symbols", sys.argv[4:]))
     dashboard()
