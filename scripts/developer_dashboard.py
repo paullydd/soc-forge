@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
 from time import monotonic
+
+from rich import box
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
 
 
 def git(*args: str) -> str:
@@ -71,6 +78,21 @@ def run_tests(args: list[str]) -> int:
     test_args = args[1:] if rich else args
     reporter = "--rich" if rich else "-q"
     commit = git("rev-parse", "--short", "HEAD")
+    scope = "Custom selection" if test_args else "Full suite"
+    console = Console() if sys.stdout.isatty() else None
+    if console is not None:
+        branch = git("branch", "--show-current") or ("Detached HEAD" if commit else "Unavailable")
+        rows = [
+            ("Scope", scope),
+            ("Reporter", "Rich" if rich else "Concise"),
+            ("Branch", branch),
+            ("Commit", commit or "Unknown"),
+        ]
+        if test_args:
+            rows.append(("Pytest args", shlex.join(test_args)))
+        console.print(status_panel(console, "SOC-FORGE  /  TEST RUN", rows, "bright_cyan"),
+                      width=min(console.width, 104))
+
     started = monotonic()
     try:
         code = subprocess.call([sys.executable, "-m", "pytest", reporter, *test_args])
@@ -80,13 +102,24 @@ def run_tests(args: list[str]) -> int:
         code = 128 - code
     elapsed = monotonic() - started
     minutes, centiseconds = divmod(round(elapsed * 100), 6000)
+    wall_time = f"{minutes}:{centiseconds / 100:05.2f}"
     save_receipt({
         "result": "PASSED" if code == 0 else "INTERRUPTED" if code == 130 else f"EXIT {code}",
-        "scope": "Custom selection" if test_args else "Full suite",
-        "elapsed": f"{minutes}:{centiseconds / 100:05.2f}",
+        "scope": scope,
+        "elapsed": wall_time,
         "completed": datetime.now().astimezone().isoformat(timespec="seconds"),
         "commit": commit,
     })
+    if console is not None:
+        title, accent = {
+            0: ("PASSED", "bright_green"),
+            1: ("FAILED", "bright_red"),
+            130: ("INTERRUPTED", "bright_yellow"),
+        }.get(code, (f"PYTEST EXIT {code}", "bright_yellow"))
+        console.print(status_panel(console, f"SOC-FORGE  /  {title}", [
+            ("Wall time", wall_time),
+            ("Exit code", str(code)),
+        ], accent), width=min(console.width, 104))
     return code
 
 
@@ -94,26 +127,24 @@ def printable(value: str) -> str:
     return "".join(char if char.isprintable() else " " for char in value)
 
 
+def panel_border(console: Console) -> box.Box:
+    return box.ROUNDED if console.is_terminal and os.environ.get("TERM") != "dumb" else box.ASCII
+
+
+def status_panel(console: Console, title: str, rows: list[tuple[str, str]], accent: str) -> Panel:
+    table = Table.grid(padding=(0, 2))
+    table.add_column(style="dim")
+    table.add_column(overflow="fold")
+    for label, value in rows:
+        table.add_row(label, Text(printable(value)))
+    return Panel(table, title=title, title_align="left", box=panel_border(console), border_style=accent)
+
+
 def dashboard() -> None:
     from release import current_version
-    from rich import box
-    from rich.console import Console
-    from rich.panel import Panel
-    from rich.table import Table
-    from rich.text import Text
 
     console = Console()
     width = min(console.width, 104)
-    border = box.ROUNDED if console.is_terminal and os.environ.get("TERM") != "dumb" else box.ASCII
-
-    def card(title: str, rows: list[tuple[str, str]], accent: str) -> Panel:
-        table = Table.grid(padding=(0, 2))
-        table.add_column(style="dim")
-        table.add_column(overflow="fold")
-        for label, value in rows:
-            table.add_row(label, Text(printable(value)))
-        return Panel(table, title=title, title_align="left", box=border, border_style=accent)
-
     status = git("status", "--short", "--branch").splitlines()
     branch = status[0].removeprefix("## ") if status else "Unavailable"
     changes = status[1:]
@@ -121,7 +152,7 @@ def dashboard() -> None:
     release = git("describe", "--abbrev=0", "--tags", "--match", "v[0-9]*") or "None on this branch"
     receipt = load_receipt()
 
-    git_card = card("WORKTREE / GIT", [
+    git_card = status_panel(console, "WORKTREE / GIT", [
         ("Branch", branch),
         ("HEAD", head),
         ("Changes", f"{len(changes)} status entries" if changes else "Clean" if status else "Unavailable"),
@@ -129,7 +160,7 @@ def dashboard() -> None:
         *([("", f"+ {len(changes) - 8} more · git status --short")] if len(changes) > 8 else []),
     ], "bright_cyan")
     result = receipt.get("result")
-    test_card = card("LAST SOC TEST", [
+    test_card = status_panel(console, "LAST SOC TEST", [
         ("Result", result or "No local run recorded"),
         *([
             ("Scope", receipt["scope"]),
@@ -141,7 +172,7 @@ def dashboard() -> None:
 
     title = Text("SOC-FORGE  /  DEVELOPER DASHBOARD", style="bold bright_cyan")
     title.append(f"  v{current_version()}", style="dim")
-    console.print(Panel(title, box=border, border_style="bright_cyan", width=width))
+    console.print(Panel(title, box=panel_border(console), border_style="bright_cyan", width=width))
     if width >= 88:
         grid = Table.grid(expand=True, padding=(0, 1))
         grid.add_column(ratio=3)
@@ -150,7 +181,7 @@ def dashboard() -> None:
         console.print(grid, width=width)
     else:
         console.print(git_card, test_card, width=width)
-    console.print(card("WORKFLOW", [
+    console.print(status_panel(console, "WORKFLOW", [
         ("Review", "git diff  •  git diff --cached"),
         ("Check", "soc check"),
         ("Test", "soc test <test-file>  •  soc test --rich"),

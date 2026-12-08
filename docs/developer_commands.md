@@ -60,6 +60,11 @@ soc test tests/test_web_app.py
 soc dashboard
 ```
 
+In an interactive terminal, `soc test` shows the branch, starting commit, and
+test selection above pytest's output. It shows the result, wall-clock duration,
+and exit code when pytest finishes. Redirected output keeps pytest's original
+format.
+
 Each worktree keeps its own last-test result in Git metadata. Use the existing
 Git commands to review, commit, and push when ready.
 
