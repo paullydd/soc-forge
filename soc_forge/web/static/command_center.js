@@ -126,7 +126,7 @@ function renderCommandRecentActivity() {
     target.append(empty);
     return;
   }
-  activity.forEach((item) => {
+  const renderActivityItem = (item) => {
     const row = commandNode('button', undefined, 'activity-item');
     row.type = 'button';
     row.append(
@@ -147,8 +147,19 @@ function renderCommandRecentActivity() {
         setView(item.destination);
       }
     });
-    target.append(row);
-  });
+    return row;
+  };
+  const visibleCount = 3;
+  target.append(...activity.slice(0, visibleCount).map(renderActivityItem));
+  const remaining = activity.slice(visibleCount);
+  if (remaining.length) {
+    const more = commandNode('details', undefined, 'summary-disclosure command-more-activity');
+    more.append(
+      commandNode('summary', `More recent activity (${remaining.length})`),
+      ...remaining.map(renderActivityItem),
+    );
+    target.append(more);
+  }
 }
 
 function renderCommandSecurityActivity() {

@@ -709,6 +709,7 @@ button.command-metric:hover { background: var(--surface-interactive); border-col
 .attention-item > button { grid-column: 2; grid-row: 2 / span 3; align-self: center; }
 .activity-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-2); width: 100%; padding: var(--space-3) 0; border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; background: transparent; text-align: left; }
 .activity-item:first-child { border-top: 0; }
+.command-more-activity { padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
 .activity-item:hover { background: var(--surface-interactive); }
 .activity-kind { color: var(--text-tertiary); font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
 .activity-description, .activity-item time { grid-column: 1 / -1; }
@@ -944,7 +945,7 @@ details > summary { cursor: pointer; }
 
 @media (max-width: 560px) {
   .main { padding: var(--space-3); }
-  .metrics:not(.operations-metrics), .command-metrics, .detection-overview-metrics,
+  .metrics:not(.operations-metrics, .command-metrics), .detection-overview-metrics,
   .analysis-metrics, .information-metrics, .security-facts,
   .workspace-metadata, .summary-overview { grid-template-columns: 1fr; }
   .metric, .information-metric, .analysis-metric, .detection-metric, .security-fact {
