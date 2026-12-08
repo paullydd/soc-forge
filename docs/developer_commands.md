@@ -49,10 +49,20 @@ source ~/Cyber/Projects/soc-forge/scripts/soc-env.sh
 
 ## Developer Dashboard
 
-Run `soc dashboard` for a local snapshot of your branch, working-tree changes,
-latest reachable release tag, and last `soc test` result with wall-clock time.
-The Git comparison uses the upstream information already available locally.
-The last test is historical and can predate current edits.
+Run `soc dashboard` for a local snapshot of your branch, staged and unstaged
+changes, untracked files, and commits since the latest reachable release tag.
+The Git comparison uses upstream information already available locally.
+
+The dashboard keeps the latest full-suite and focused runs separately. A
+result matches the checkout when its starting commit, staged changes, unstaged
+changes, and non-ignored untracked file contents still match. Older results
+without a snapshot are unverified unless their commit already differs. Runs
+with extra pytest arguments are recorded as focused selections.
+
+Run `soc dashboard --ci` to look up the GitHub CI run for the exact local HEAD
+and the release workflow for the latest reachable version tag. This lookup
+uses `gh`, the GitHub.com `origin` remote, network access, and existing GitHub
+CLI authentication. The plain dashboard stays local.
 
 ```bash
 soc dashboard

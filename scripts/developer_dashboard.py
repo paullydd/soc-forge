@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import os
+import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,13 +37,52 @@ def git(*args: str) -> str:
     return result.stdout.rstrip("\n") if result.returncode == 0 else ""
 
 
-def receipt_path() -> Path | None:
+def checkout_snapshot() -> tuple[str, str]:
+    """Fingerprint the commit, index, and visible working-tree contents."""
+    head = git("rev-parse", "HEAD")
+    if not head:
+        return "", ""
+    digest = hashlib.sha256()
+    try:
+        for args in (
+            ("diff", "--cached", "HEAD"),
+            ("diff",),
+            ("ls-files", "--others", "--exclude-standard", "-z"),
+        ):
+            options = ("--no-color", "--no-ext-diff", "--no-textconv", "--binary") if args[0] == "diff" else ()
+            data = subprocess.check_output(
+                ["git", "--no-optional-locks", *args, *options, "--"],
+                stderr=subprocess.DEVNULL,
+            )
+            digest.update(len(data).to_bytes(8, "big"))
+            digest.update(data)
+        for name in data.split(b"\0")[:-1]:
+            path = Path(os.fsdecode(name))
+            metadata = path.lstat()
+            digest.update(metadata.st_mode.to_bytes(8, "big"))
+            if stat.S_ISLNK(metadata.st_mode):
+                digest.update(os.fsencode(os.readlink(path)))
+            elif stat.S_ISREG(metadata.st_mode):
+                contents = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(65536), b""):
+                        contents.update(chunk)
+                digest.update(contents.digest())
+            else:
+                return head, ""
+    except (OSError, subprocess.CalledProcessError):
+        return head, ""
+    return head, digest.hexdigest()
+
+
+def receipt_path(kind: str = "") -> Path | None:
     directory = git("rev-parse", "--absolute-git-dir")
-    return Path(directory) / "soc-forge-last-test.json" if directory else None
+    suffix = f"-{kind}" if kind else ""
+    return Path(directory) / f"soc-forge-last-test{suffix}.json" if directory else None
 
 
-def save_receipt(receipt: dict) -> None:
-    path = receipt_path()
+def save_receipt(receipt: dict, kind: str) -> None:
+    path = receipt_path(kind)
     if path is None:
         return
     temporary = None
@@ -59,8 +102,8 @@ def save_receipt(receipt: dict) -> None:
                 pass
 
 
-def load_receipt() -> dict:
-    path = receipt_path()
+def load_receipt(kind: str = "") -> dict:
+    path = receipt_path(kind)
     if path is None:
         return {}
     try:
@@ -148,8 +191,11 @@ def run_tests(args: list[str]) -> int:
     symbols = None
     if console is not None and reporter_name == "Compact":
         symbols = not console.options.ascii_only and os.environ.get("TERM") != "dumb"
-    commit = git("rev-parse", "--short", "HEAD")
-    scope = "Custom selection" if test_args else "Full suite"
+    full_suite = not test_args and not os.environ.get("PYTEST_ADDOPTS", "").strip()
+    scope = "Full suite" if full_suite else "Custom selection"
+    kind = "full" if full_suite else "focused"
+    start = checkout_snapshot()
+    commit = git("rev-parse", "--short", start[0]) if start[0] else ""
     if console is not None:
         branch = git("branch", "--show-current") or ("Detached HEAD" if commit else "Unavailable")
         rows = [
@@ -180,7 +226,8 @@ def run_tests(args: list[str]) -> int:
         "elapsed": wall_time,
         "completed": datetime.now().astimezone().isoformat(timespec="seconds"),
         "commit": commit,
-    })
+        "snapshot": list(start) if start[1] and checkout_snapshot() == start else None,
+    }, kind)
     if console is not None:
         title, accent = {
             0: ("PASSED", "bright_green"),
@@ -217,7 +264,85 @@ def status_panel(console: Console, title: str, rows: list[tuple[str, str]], acce
     return Panel(table, title=title, title_align="left", box=panel_border(console), border_style=accent)
 
 
-def dashboard() -> None:
+def freshness(receipt: dict, snapshot: tuple[str, str]) -> str:
+    recorded = receipt.get("snapshot")
+    commit = receipt.get("commit")
+    if commit and snapshot[0] and not snapshot[0].startswith(commit):
+        return "Checkout changed"
+    if not recorded or not snapshot[1]:
+        return "Unverified"
+    return "Matches checkout" if recorded == list(snapshot) else "Checkout changed"
+
+
+def test_panel(console: Console, snapshot: tuple[str, str]) -> Panel:
+    legacy = load_receipt()
+    rows = []
+    for kind, label in (("full", "Full suite"), ("focused", "Focused")):
+        receipt = load_receipt(kind)
+        if not receipt and legacy.get("scope") == ("Full suite" if kind == "full" else "Custom selection"):
+            receipt = legacy
+        if not receipt:
+            rows.append((label, "No local run recorded"))
+            continue
+        finished = receipt["completed"]
+        try:
+            finished = datetime.fromisoformat(finished).astimezone().strftime("%b %d %H:%M")
+        except ValueError:
+            pass
+        rows.extend([
+            (label, f"{receipt['result']} · {receipt['elapsed']}"),
+            ("  Tested", f"{receipt['commit'] or 'Unknown'} · {finished}"),
+            ("  Status", freshness(receipt, snapshot)),
+        ])
+    return status_panel(console, "TEST READINESS", rows, "bright_cyan")
+
+
+def github_run(repo: str, workflow: str, *filters: str) -> str:
+    try:
+        result = subprocess.run(
+            ["gh", "run", "list", "--repo", repo, "--workflow", workflow,
+             "--limit", "1", "--json", "status,conclusion,url", *filters],
+            capture_output=True, text=True, timeout=8,
+            env={**os.environ, "GH_PROMPT_DISABLED": "1"},
+        )
+    except FileNotFoundError:
+        return "GitHub CLI unavailable"
+    except subprocess.TimeoutExpired:
+        return "GitHub request timed out"
+    except OSError:
+        return "GitHub CLI could not run"
+    if result.returncode:
+        return "GitHub lookup failed · check gh auth status and network"
+    try:
+        runs = json.loads(result.stdout)
+        if not runs:
+            return "No matching run"
+        run = runs[0]
+        state = run["conclusion"] or run["status"]
+        return f"{state.upper().replace('_', ' ')} · {run['url']}"
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return "GitHub returned an unexpected response"
+
+
+def ci_panel(console: Console, head: str, tag: str) -> Panel:
+    remote = git("remote", "get-url", "origin").removesuffix(".git")
+    match = re.fullmatch(r"(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+)", remote)
+    if not match:
+        rows = [("Origin", "No GitHub.com repository configured")]
+    else:
+        repo = match[1]
+        tag_commit = git("rev-parse", f"{tag}^{{commit}}") if tag else ""
+        rows = [
+            ("Repository", repo),
+            ("CI · HEAD", github_run(repo, "ci.yml", "--commit", head) if head else "No local commit"),
+            ("Tag", tag or "No reachable version tag"),
+            ("Release", github_run(repo, "release.yml", "--branch", tag, "--commit", tag_commit,
+                                   "--event", "push") if tag_commit else "No reachable version tag"),
+        ]
+    return status_panel(console, "GITHUB WORKFLOWS", rows, "bright_magenta")
+
+
+def dashboard(show_ci: bool = False) -> None:
     from release import current_version
 
     console = Console()
@@ -226,26 +351,22 @@ def dashboard() -> None:
     branch = status[0].removeprefix("## ") if status else "Unavailable"
     changes = status[1:]
     head = git("log", "-1", "--format=%h %s") or "No commits"
-    release = git("describe", "--abbrev=0", "--tags", "--match", "v[0-9]*") or "None on this branch"
-    receipt = load_receipt()
+    tag = git("describe", "--abbrev=0", "--tags", "--match", "v[0-9]*")
+    snapshot = checkout_snapshot()
+    staged = sum(line[0] not in " ?" for line in changes)
+    unstaged = sum(line[1] not in " ?" for line in changes)
+    untracked = sum(line.startswith("??") for line in changes)
+    distance = git("rev-list", "--count", f"{tag}..HEAD") if tag else ""
 
     git_card = status_panel(console, "WORKTREE / GIT", [
         ("Branch", branch),
         ("HEAD", head),
-        ("Changes", f"{len(changes)} status entries" if changes else "Clean" if status else "Unavailable"),
+        ("Changes", f"{staged} staged · {unstaged} unstaged · {untracked} untracked"
+         if changes else "Clean" if status else "Unavailable"),
         *[("", change) for change in changes[:8]],
         *([("", f"+ {len(changes) - 8} more · git status --short")] if len(changes) > 8 else []),
     ], "bright_cyan")
-    result = receipt.get("result")
-    test_card = status_panel(console, "LAST SOC TEST", [
-        ("Result", result or "No local run recorded"),
-        *([
-            ("Scope", receipt["scope"]),
-            ("Wall time", receipt["elapsed"]),
-            ("Finished", receipt["completed"]),
-            ("Start commit", receipt["commit"] or "Unknown"),
-        ] if result else []),
-    ], "bright_green" if result == "PASSED" else "bright_yellow" if result else "cyan")
+    test_card = test_panel(console, snapshot)
 
     title = Text("SOC-FORGE  /  DEVELOPER DASHBOARD", style="bold bright_cyan")
     title.append(f"  v{current_version()}", style="dim")
@@ -264,8 +385,10 @@ def dashboard() -> None:
         ("Test", "soc test <test-file>  •  soc test --rich"),
         ("Release", "soc release status  •  soc release check"),
         ("Push", "git push"),
-        ("Latest tag", release),
+        ("Latest tag", f"{tag} · {distance} {'commit' if distance == '1' else 'commits'} to HEAD" if distance else tag or "None on this branch"),
     ], "bright_blue"), width=width)
+    if show_ci:
+        console.print(ci_panel(console, snapshot[0], tag), width=width)
 
 
 if __name__ == "__main__":
@@ -273,4 +396,6 @@ if __name__ == "__main__":
         sys.exit(run_tests(sys.argv[2:]))
     if sys.argv[1:2] == ["compact-worker"]:
         sys.exit(compact_worker(Path(sys.argv[2]), sys.argv[3] == "symbols", sys.argv[4:]))
-    dashboard()
+    parser = argparse.ArgumentParser(prog="soc dashboard")
+    parser.add_argument("--ci", action="store_true", help="Look up GitHub workflow status")
+    dashboard(parser.parse_args().ci)
