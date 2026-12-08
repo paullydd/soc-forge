@@ -151,7 +151,7 @@ class InvestigationFindingConsoleController:
             self.output(f"Unable to open finding: {exc}")
             return current
         while True:
-            self.render_finding(finding)
+            self.render_finding(finding, brief=True)
             if finding.lifecycle_state == "active":
                 self.output("[1] Edit finding")
                 self.output("[5] Supersede finding")
@@ -160,6 +160,7 @@ class InvestigationFindingConsoleController:
             self.output("[2] View related evidence")
             self.output("[3] View related hypotheses")
             self.output("[4] View related decisions")
+            self.output("[6] Full finding details")
             self.output("[0] Back")
             choice = self.input("\nSelect option: ").strip()
             if choice == "0":
@@ -178,6 +179,8 @@ class InvestigationFindingConsoleController:
                 current = self.evidence_controller.run(current)
             elif choice in {"3", "4"}:
                 current = self.reasoning_controller.run(current)
+            elif choice == "6":
+                self.render_finding(finding)
             else:
                 self.output("Invalid option.")
             self.pause()
@@ -289,9 +292,9 @@ class InvestigationFindingConsoleController:
         self.output(f"Finding superseded. Investigation revision: {result.revision}")
         return result
 
-    def render_finding(self, finding: InvestigationFinding) -> None:
+    def render_finding(self, finding: InvestigationFinding, *, brief: bool = False) -> None:
         self.screen("ANALYST-AUTHORED FINDING")
-        for line in render_finding_detail(finding).splitlines():
+        for line in render_finding_detail(finding, brief=brief).splitlines():
             self.output(line)
 
     def _select_ids(

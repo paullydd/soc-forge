@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from soc_forge.ui.panels import error
-from soc_forge.ui.screen import begin_screen, screen_output
+from soc_forge.ui.screen import begin_screen, screen_output, show_detail
 from soc_forge.ui.terminal import (
     render_application_header, render_badge, render_breadcrumb,
     render_grouped_menu, render_message_block, render_metadata, render_panel,
@@ -52,7 +52,7 @@ def render_report_artifact(report, *, width=None, ansi=None, unicode=True):
         section="REPORT CENTER", width=width, ansi=ansi, unicode=unicode)
 
 
-def render_investigation_report(report, *, width=None, ansi=None, unicode=True):
+def render_investigation_report(report, *, width=None, ansi=None, unicode=True, brief=False):
     width = resolve_terminal_width(width)
     metadata = render_panel(render_metadata((
         ("ID", report.investigation_id), ("Title", report.title),
@@ -62,6 +62,17 @@ def render_investigation_report(report, *, width=None, ansi=None, unicode=True):
         ("Mode", render_badge("summary_mode", report.mode, ansi=ansi)),
     ), width=width - 4, ansi=ansi), title="INVESTIGATION",
         width=width, ansi=ansi, unicode=unicode)
+    if brief:
+        assessment = render_panel(render_metadata((
+            ("Active findings", len(report.active_findings)),
+            ("Historical findings", len(report.historical_findings)),
+            ("Response actions", len(report.response_actions)),
+            ("Evidence references", report.evidence_count),
+        ), width=width - 4, ansi=ansi), title="REPORT BRIEF",
+            width=width, ansi=ansi, unicode=unicode)
+        notice = render_message_block("warning", SENSITIVE_NOTICE, width=width, ansi=ansi)
+        return _screen((metadata, assessment, notice), section="INVESTIGATION REPORT",
+                       width=width, ansi=ansi, unicode=unicode)
     findings = []
     for label, values in (("ACTIVE", report.active_findings),
                           ("HISTORICAL", report.historical_findings)):
@@ -231,12 +242,10 @@ class ReportingConsoleController:
             section="INVESTIGATION REPORT"))
         value = self.input_func("\nInvestigation number: ").strip()
         if value.isdigit() and 1 <= int(value) <= len(rows):
-            self.output(render_investigation_report(
-                self.investigation_reports.build(
-                    rows[int(value) - 1].investigation_id
-                )
-            ))
-            self.input_func("\nPress Enter to go back...")
+            report = self.investigation_reports.build(rows[int(value) - 1].investigation_id)
+            show_detail(lambda: render_investigation_report(report, brief=True),
+                        lambda: render_investigation_report(report),
+                        read=self.input_func, output=self.output, label="Full report")
 
     def executive_run(self):
         self.output(render_executive_summary(self.executive.summarize()))

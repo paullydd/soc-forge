@@ -4,6 +4,7 @@ from textwrap import wrap
 from typing import Iterable
 
 from soc_forge.rule_explainability import RuleExplanation
+from soc_forge.ui.screen import show_detail
 from soc_forge.ui.terminal import (
     render_application_header,
     render_badge,
@@ -87,6 +88,7 @@ def render_rule_explanation(
     width: int | None = None,
     ansi: bool | None = None,
     unicode: bool = True,
+    brief: bool = False,
 ) -> str:
     resolved = resolve_terminal_width(width)
     inner = resolved - 4
@@ -147,6 +149,8 @@ def render_rule_explanation(
             unicode=unicode,
         ),
     ]
+    if brief:
+        return "\n".join(sections[:3])
     if explanation.aggregate_behavior:
         sections.append(
             render_panel(
@@ -299,3 +303,13 @@ def render_rule_explanation(
         )
     )
     return "\n".join(sections)
+
+
+def show_rule_explanation(explanation, *, read, output, clear, pause):
+    def display(text):
+        clear()
+        output(text)
+
+    show_detail(lambda: render_rule_explanation(explanation, brief=True),
+                lambda: render_rule_explanation(explanation),
+                read=read, output=display, pause=pause, label="Full rule logic")

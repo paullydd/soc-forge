@@ -328,7 +328,7 @@ def test_triggered_rule_drilldown_reuses_explainability_without_rerun():
             calls.append(rule_id)
             return RuleExplanationService().explanation_for(rule_id)
 
-    choices = iter(("1", "0", "0"))
+    choices = iter(("1", "1", "0"))
     outputs = []
     controller = DetectionLabConsoleController(
         DetectionLabService(),

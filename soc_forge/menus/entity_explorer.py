@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from soc_forge.ui.screen import screen_output
+from soc_forge.ui.screen import screen_output, show_detail
 from soc_forge.entity_explorer import ENTITY_TYPES, EntityExplorerResult, EntityExplorerService
 from soc_forge.investigations.query_models import InvalidEntityValueError
 from soc_forge.ui.terminal import (
@@ -30,7 +30,7 @@ def render_entity_type_menu(*, width=None, ansi=None, unicode=True):
 
 
 def render_entity_result(result: EntityExplorerResult, *, width=None,
-                         ansi=None, unicode=True):
+                         ansi=None, unicode=True, brief=False):
     resolved = resolve_terminal_width(width)
     summary = render_panel(render_metadata((
         ("Entity", result.query), ("Type", result.entity_type.upper()),
@@ -42,6 +42,12 @@ def render_entity_result(result: EntityExplorerResult, *, width=None,
         ("Cases", result.case_count),
     ), width=resolved - 4, ansi=ansi), title="ENTITY",
         width=resolved, ansi=ansi, unicode=unicode)
+    if brief:
+        scope = render_panel((
+            "Exact structured-field matches only.",
+            "Repeated observations do not establish a shared attacker or campaign.",
+        ), title="INTERPRETATION", width=resolved, ansi=ansi, unicode=unicode)
+        return _screen((summary, scope), width=resolved, ansi=ansi, unicode=unicode)
     attack_rows = [
         *(f"TACTIC | {row.value} | Observations {row.observation_count}"
           for row in result.attack_tactics),
@@ -110,5 +116,6 @@ class EntityExplorerConsoleController:
             except InvalidEntityValueError as exc:
                 self.output_func(f"ERROR: {exc}")
                 continue
-            self.screen_output(render_entity_result(result))
-            self.input_func("\nPress Enter to go back...")
+            show_detail(lambda: render_entity_result(result, brief=True),
+                        lambda: render_entity_result(result),
+                        read=self.input_func, output=self.screen_output)

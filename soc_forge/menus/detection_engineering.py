@@ -8,7 +8,7 @@ from soc_forge.detection_engineering import (
     RuleCatalogEntry,
 )
 from soc_forge.menus.rule_explainability import (
-    render_rule_explanation,
+    show_rule_explanation,
     render_rule_explanation_catalog,
 )
 from soc_forge.rule_explainability import (
@@ -136,6 +136,7 @@ def render_rule_detail(
     width: int | None = None,
     ansi: bool | None = None,
     unicode: bool = True,
+    brief: bool = False,
 ) -> str:
     resolved = resolve_terminal_width(width)
     attack = "; ".join(
@@ -158,6 +159,8 @@ def render_rule_detail(
         ("Aggregate metadata", entry.aggregate_metadata),
         ("Score modifiers", entry.score_modifiers_metadata),
     )
+    if brief:
+        rows = rows[:7]
     return "\n".join(
         (
             render_application_header(width=resolved, ansi=ansi, unicode=unicode),
@@ -230,12 +233,17 @@ class DetectionEngineeringConsoleController:
             entry = entries[int(choice) - 1]
             while True:
                 self.screen()
-                self.output(render_rule_detail(entry))
+                self.output(render_rule_detail(entry, brief=True))
                 action = self.input(
-                    "Select option ([1] Explain Rule, blank to return): "
+                    "[1] Explain Rule  [2] Full details\nEnter to return: "
                 ).strip()
-                if action == "":
+                if action in ("", "0"):
                     break
+                if action == "2":
+                    self.screen()
+                    self.output(render_rule_detail(entry))
+                    self.pause()
+                    continue
                 if action != "1":
                     self.output(render_error("Invalid rule detail selection."))
                     self.pause()
@@ -278,11 +286,5 @@ class DetectionEngineeringConsoleController:
             self._show_explanation(explanations[int(choice) - 1])
 
     def _show_explanation(self, explanation: RuleExplanation) -> None:
-        while True:
-            self.screen()
-            self.output(render_rule_explanation(explanation))
-            choice = self.input("[0] Back: ").strip()
-            if choice == "0":
-                return
-            self.output(render_error("Invalid option."))
-            self.pause()
+        show_rule_explanation(explanation, read=self.input, output=self.output,
+                              clear=self.screen, pause=self.pause)

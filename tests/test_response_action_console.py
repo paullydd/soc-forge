@@ -67,7 +67,7 @@ def test_console_create_list_detail_transition_offline_and_back(tmp_path):
             "2", "1", "", "Reset credentials", "Coordinate reset work.",
             "2", "3", "Reduce access risk.", "identity", "alice",
             "1", "3", "ACT-GENERATED001", "1", "alice", "Approved by analyst.",
-            "0", "0",
+            "4", "0", "0",
         ),
     )
     repository, workspace, service, controller, messages, screens, pauses, scripted, _ = values
@@ -87,8 +87,8 @@ def test_console_create_list_detail_transition_offline_and_back(tmp_path):
     assert "EXECUTE THIS ACTION" in rendered
     assert "Previous status: proposed" in rendered
     assert screens.count("RESPONSE ACTIONS") >= 2
-    assert pauses == ["pause", "pause", "pause", "pause"]
-    assert scripted.calls == 18
+    assert pauses == ["pause"] * 5
+    assert scripted.calls == 19
     assert repository.load("INV-A").response_actions == (action,)
 
 

@@ -6,6 +6,7 @@ from soc_forge.reconstruct.heuristics import parse_ts
 from soc_forge.ui.panels import error
 from soc_forge.ui.screen import begin_screen
 from soc_forge.ui.terminal import (
+    ansi_safe_truncate,
     render_badge,
     render_breadcrumb,
     render_grouped_menu,
@@ -194,7 +195,7 @@ def _evidence_timing(evidence, window_minutes):
     return rows
 
 
-def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
+def render_alert_detail(alert, *, width=None, ansi=None, unicode=True, brief=False):
     width = resolve_terminal_width(width)
     style = {"width": width, "ansi": ansi, "unicode": unicode}
 
@@ -215,11 +216,20 @@ def render_alert_detail(alert, *, width=None, ansi=None, unicode=True):
     if not isinstance(details, dict):
         details = {}
     reason = details.get("message") or alert.get("message")
+    evidence = details.get("evidence")
+    evidence = evidence if isinstance(evidence, list) and evidence else []
+    if brief:
+        rows = []
+        if reason:
+            rows.append(ansi_safe_truncate(" ".join(strip_ansi(reason).split()), (width - 4) * 2))
+        if evidence:
+            rows.extend(_evidence_timing(evidence, details.get("window_minutes")))
+        if rows:
+            panels.append(_render_alert_panel("Alert Brief", rows, **style))
+        return "\n\n".join(panels)
     if reason:
         panels.append(_render_alert_panel("Detection Context", (str(reason),), **style))
 
-    evidence = details.get("evidence")
-    evidence = evidence if isinstance(evidence, list) and evidence else []
     detail_rows = [
         f"{key}: {value}" for key, value in details.items()
         if not (key == "message" and value)

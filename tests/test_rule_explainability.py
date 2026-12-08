@@ -287,7 +287,7 @@ def test_explanation_rendering_has_sections_no_color_and_ascii(monkeypatch):
 
 def test_explainability_controller_selection_and_exact_back_inputs():
     service = DetectionEngineeringService(rule_loader=lambda _paths: [_rule()])
-    choices = iter(("1", "0", ""))
+    choices = iter(("1", "1", ""))
     inputs, outputs, pauses = [], [], []
     controller = DetectionEngineeringConsoleController(
         service,
@@ -299,15 +299,16 @@ def test_explainability_controller_selection_and_exact_back_inputs():
     controller.run_rule_explainability()
 
     assert len(inputs) == 3
-    assert inputs[1] == "[0] Back: "
-    assert pauses == []
+    assert "[1] Full rule logic" in inputs[1]
+    assert pauses == ["pause"]
     assert "SELECT RULE" in strip_ansi(outputs[0])
-    assert "RULE LOGIC" in strip_ansi(outputs[1])
+    assert "RULE LOGIC" not in strip_ansi(outputs[1])
+    assert "RULE LOGIC" in strip_ansi(outputs[2])
 
 
 def test_rule_catalog_reuses_explanation_service():
     service = DetectionEngineeringService(rule_loader=lambda _paths: [_rule()])
-    choices = iter(("1", "1", "0", "", ""))
+    choices = iter(("1", "1", "1", "", ""))
     inputs, outputs = [], []
     controller = DetectionEngineeringConsoleController(
         service,
@@ -319,8 +320,9 @@ def test_rule_catalog_reuses_explanation_service():
 
     assert len(inputs) == 5
     assert "RULE DETAIL" in strip_ansi(outputs[1])
-    assert "RULE LOGIC" in strip_ansi(outputs[2])
-    assert "RULE DETAIL" in strip_ansi(outputs[3])
+    assert "RULE LOGIC" not in strip_ansi(outputs[2])
+    assert "RULE LOGIC" in strip_ansi(outputs[3])
+    assert "RULE DETAIL" in strip_ansi(outputs[4])
 
 
 def test_explainability_loader_error_is_bounded_without_selection_input():

@@ -66,11 +66,14 @@ class InvestigationSummaryConsoleController:
             elif choice == "6":
                 self.snapshot_loader(current)
                 self.pause()
+            elif choice == "7":
+                self.render(summary, brief=False)
+                self.pause()
             else:
                 self.output("Invalid option.")
                 self.pause()
 
-    def render(self, summary: InvestigationSummary) -> None:
+    def render(self, summary: InvestigationSummary, *, brief: bool = True) -> None:
         self.screen("INVESTIGATION SUMMARY")
-        for line in render_investigation_summary(summary).splitlines():
+        for line in render_investigation_summary(summary, brief=brief).splitlines():
             self.output(line)

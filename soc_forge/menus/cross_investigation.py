@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from soc_forge.ui.screen import screen_output
+from soc_forge.ui.screen import screen_output, show_detail
 from soc_forge.cross_investigation import (
     CAUTION, CrossInvestigationRelationship, CrossInvestigationSummary,
 )
@@ -105,7 +105,7 @@ def render_relationship_index(summary, *, width=None, ansi=None, unicode=True):
                    width=resolved, ansi=ansi, unicode=unicode)
 
 def render_relationship_detail(relationship: CrossInvestigationRelationship, *,
-                               width=None, ansi=None, unicode=True):
+                               width=None, ansi=None, unicode=True, brief=False):
     resolved = resolve_terminal_width(width)
     detail = render_panel(render_metadata((
         ("Type", relationship.relationship_type.replace("_", " ").title()),
@@ -117,6 +117,14 @@ def render_relationship_detail(relationship: CrossInvestigationRelationship, *,
         ("Analyst", relationship.analyst_observation_count),
     ), width=resolved - 4, ansi=ansi), title="RELATIONSHIP DETAIL",
         width=resolved, ansi=ansi, unicode=unicode)
+    limitation_rows = (
+        *render_message_block("info", relationship.explanation, width=resolved - 4, ansi=ansi).splitlines(),
+        *render_message_block("warning", " ".join(relationship.limitations), width=resolved - 4, ansi=ansi).splitlines(),
+    )
+    limitation = render_panel(limitation_rows, title="EXPLANATION AND LIMITATION",
+                              width=resolved, ansi=ansi, unicode=unicode)
+    if brief:
+        return _screen((detail, limitation), width=resolved, ansi=ansi, unicode=unicode)
     investigations = render_panel(
         relationship.investigation_ids, title="INVESTIGATIONS",
         width=resolved, ansi=ansi, unicode=unicode,
@@ -128,12 +136,6 @@ def render_relationship_detail(relationship: CrossInvestigationRelationship, *,
         for row in relationship.recent_observations
     ) or (render_empty_state("No supporting observations.",
                              width=resolved - 4, ansi=ansi),)
-    limitation_rows = (
-        *render_message_block("info", relationship.explanation, width=resolved - 4, ansi=ansi).splitlines(),
-        *render_message_block("warning", " ".join(relationship.limitations), width=resolved - 4, ansi=ansi).splitlines(),
-    )
-    limitation = render_panel(limitation_rows, title="EXPLANATION AND LIMITATION",
-                              width=resolved, ansi=ansi, unicode=unicode)
     return _screen((detail, investigations, render_panel(
         observations, title="RECENT SUPPORTING OBSERVATIONS", width=resolved,
         ansi=ansi, unicode=unicode), limitation),
@@ -178,8 +180,7 @@ class CrossInvestigationConsoleController:
             "\nRelationship number for detail, or Enter to go back: "
         ).strip()
         if value.isdigit() and 1 <= int(value) <= len(rows):
-            self.screen_output(render_relationship_detail(rows[int(value) - 1]))
-            self.input_func("\nPress Enter to go back...")
+            self._show_relationship(rows[int(value) - 1])
 
     def _show_detail(self, summary):
         self.screen_output(render_relationship_index(summary))
@@ -187,7 +188,9 @@ class CrossInvestigationConsoleController:
             "\nRelationship number for detail, or Enter to go back: "
         ).strip()
         if value.isdigit() and 1 <= int(value) <= len(summary.relationships):
-            self.screen_output(render_relationship_detail(
-                summary.relationships[int(value) - 1]
-            ))
-            self.input_func("\nPress Enter to go back...")
+            self._show_relationship(summary.relationships[int(value) - 1])
+
+    def _show_relationship(self, relationship):
+        show_detail(lambda: render_relationship_detail(relationship, brief=True),
+                    lambda: render_relationship_detail(relationship),
+                    read=self.input_func, output=self.screen_output)

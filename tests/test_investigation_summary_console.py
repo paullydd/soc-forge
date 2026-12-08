@@ -80,7 +80,7 @@ def test_full_summary_renders_authoritative_projection_without_mutation(tmp_path
     (
         analysis, investigation, repository, service, current, _active,
         controller, messages, screens, _pauses, _calls, _input,
-    ) = _build(tmp_path)
+    ) = _build(tmp_path, inputs=("7", "0"))
     before_repository = next(repository.investigations_root.glob("*.json")).read_bytes()
     before_analysis = deepcopy(analysis)
     before_artifacts = _hashes(analysis)
@@ -91,7 +91,7 @@ def test_full_summary_renders_authoritative_projection_without_mutation(tmp_path
     assert controller.run(current) == current
 
     rendered = "\n".join(messages)
-    assert screens == ["INVESTIGATION SUMMARY"]
+    assert screens == ["INVESTIGATION SUMMARY"] * 3
     assert "Summary Mode" in strip_ansi(rendered) and "[FULL]" in strip_ansi(rendered)
     assert expected.narrative in " ".join(strip_ansi(rendered).replace("│", " ").split())
     assert "MACHINE-GENERATED DETECTION CONTEXT" in rendered
@@ -107,7 +107,7 @@ def test_full_summary_renders_authoritative_projection_without_mutation(tmp_path
 
 
 def test_offline_and_wrong_analysis_render_persisted_state_without_machine_context(tmp_path):
-    values = _build(tmp_path, analysis_marker=False)
+    values = _build(tmp_path, analysis_marker=False, inputs=("7", "0"))
     analysis, investigation, _repo, _service, current, active, controller, messages = values[:8]
 
     assert controller.run(current) == current
@@ -256,7 +256,7 @@ def test_empty_summary_state_renders_safely(tmp_path):
         hypotheses=(),
         decisions=(),
     )
-    values = _build(tmp_path / "empty", investigation=empty)
+    values = _build(tmp_path / "empty", investigation=empty, inputs=("7", "0"))
     current, controller, messages = values[4], values[6], values[7]
 
     assert controller.run(current) == current

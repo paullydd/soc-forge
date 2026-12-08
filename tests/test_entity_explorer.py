@@ -269,13 +269,14 @@ def test_empty_state_and_type_menu():
 
 def test_controller_search_and_back_flow(tmp_path):
     _repository, service = _service(tmp_path, _analysis())
-    inputs = iter(("1", "WIN-ENDPOINT-01", "", "0"))
+    inputs = iter(("1", "WIN-ENDPOINT-01", "1", "", "0"))
     output = []
     EntityExplorerConsoleController(
         service, input_func=lambda _prompt="": next(inputs),
         output_func=output.append,
     ).run()
-    assert any("RECENT OBSERVATIONS" in item for item in output)
+    assert "RECENT OBSERVATIONS" not in output[1]
+    assert "RECENT OBSERVATIONS" in output[2]
 
 
 def test_analysis_option_two_dispatches_real_controller(monkeypatch):

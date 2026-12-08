@@ -134,33 +134,39 @@ def render_response_action_detail(
     *,
     width: int | None = None,
     ansi: bool | None = None,
+    brief: bool = False,
 ) -> str:
     resolved = resolve_terminal_width(width)
+    rows = (
+        ("Action ID", action.action_id),
+        ("Title", action.title),
+        ("Priority", render_badge("priority", action.priority, ansi=ansi)),
+        ("Status", render_badge("status", action.status, ansi=ansi)),
+        ("Owner", action.owner),
+        ("Investigation ID", action.investigation_id),
+        ("Description", action.description),
+        ("Type", action.action_type),
+        ("Rationale", action.rationale),
+        ("Created by", action.created_by),
+        ("Created", action.created_at),
+        ("Updated", action.updated_at),
+        ("Finding IDs", ", ".join(action.finding_ids)),
+    )
     details = render_panel(
-        render_metadata(
-            (
-                ("Action ID", action.action_id),
-                ("Investigation ID", action.investigation_id),
-                ("Title", action.title),
-                ("Description", action.description),
-                ("Type", action.action_type),
-                ("Priority", render_badge("priority", action.priority, ansi=ansi)),
-                ("Status", render_badge("status", action.status, ansi=ansi)),
-                ("Rationale", action.rationale),
-                ("Owner", action.owner),
-                ("Created by", action.created_by),
-                ("Created", action.created_at),
-                ("Updated", action.updated_at),
-                ("Finding IDs", ", ".join(action.finding_ids)),
-            ),
-            width=resolved - 4,
-            ansi=ansi,
-            wrap_values=True,
-        ),
+        render_metadata(rows[:5] if brief else rows, width=resolved - 4, ansi=ansi, wrap_values=True),
         title="RESPONSE ACTION",
         width=resolved,
         ansi=ansi,
     )
+    notice = render_message_block(
+        "warning",
+        "RESPONSE ACTIONS RECORD ANALYST-CONTROLLED WORK. "
+        "SOC-FORGE DOES NOT EXECUTE THIS ACTION.",
+        width=resolved,
+        ansi=ansi,
+    )
+    if brief:
+        return "\n\n".join((details, notice))
     if action.transition_history:
         history_rows = []
         for item in action.transition_history:
@@ -191,11 +197,4 @@ def render_response_action_detail(
             width=resolved,
             ansi=ansi,
         )
-    notice = render_message_block(
-        "warning",
-        "RESPONSE ACTIONS RECORD ANALYST-CONTROLLED WORK. "
-        "SOC-FORGE DOES NOT EXECUTE THIS ACTION.",
-        width=resolved,
-        ansi=ansi,
-    )
     return "\n\n".join((details, history, notice))

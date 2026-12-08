@@ -139,13 +139,14 @@ class InvestigationResponseActionConsoleController:
                 self.output(f"Unable to open response action: {exc}")
                 return current
             self.screen("RESPONSE ACTION DETAIL")
-            for line in render_response_action_detail(action).splitlines():
+            for line in render_response_action_detail(action, brief=True).splitlines():
                 self.output(line)
             transitions = tuple(sorted(RESPONSE_ACTION_TRANSITIONS[action.status]))
             for index, target in enumerate(transitions, start=1):
                 self.output(f"[{index}] {TRANSITION_LABELS[target]}")
             finding_option = len(transitions) + 1
             self.output(f"[{finding_option}] View Related Findings")
+            self.output(f"[{finding_option + 1}] Full action details")
             if not transitions:
                 self.output("Lifecycle is read-only for this terminal action.")
             self.output("[0] Back")
@@ -158,6 +159,10 @@ class InvestigationResponseActionConsoleController:
                 )
             elif choice == str(finding_option):
                 self.view_related_findings(current, action.finding_ids)
+            elif choice == str(finding_option + 1):
+                self.screen("RESPONSE ACTION DETAIL")
+                for line in render_response_action_detail(action).splitlines():
+                    self.output(line)
             else:
                 self.output("Invalid option.")
             self.pause()

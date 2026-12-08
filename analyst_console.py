@@ -43,7 +43,7 @@ from soc_forge.menus.reporting import reporting_menu
 from soc_forge.menus.system import SystemConsoleController, system_menu
 from soc_forge.system_workspace import SystemWorkspaceService
 from soc_forge.dashboard.dashboard import show_dashboard
-from soc_forge.ui.screen import begin_screen, set_clear_screen
+from soc_forge.ui.screen import begin_screen, set_clear_screen, show_detail
 from soc_forge.ui.terminal import render_grouped_menu, render_section_header
 from soc_forge.cases.store import load_cases_file
 from soc_forge.pipeline import AnalysisOptions, run_analysis
@@ -234,19 +234,17 @@ def view_cases():
     open_case(cases[int(choice) - 1])
 
 
+def _show_record(render, record, label):
+    def output(text):
+        clear_screen()
+        print(text)
+
+    show_detail(lambda: render(record, brief=True), lambda: render(record),
+                read=input, output=output, pause=pause, label=label)
+
+
 def open_case(case):
-    clear_screen()
-    print(render_case_detail(case, brief=True))
-    while True:
-        choice = input("\n[1] Full case details\nEnter to return: ").strip()
-        if not choice:
-            return
-        if choice == "1":
-            clear_screen()
-            print(render_case_detail(case))
-            pause()
-            return
-        error("Invalid option.")
+    _show_record(render_case_detail, case, "Full case details")
 
 
 def clear_screen():
@@ -367,9 +365,7 @@ def search_alerts():
     open_alert(results[int(open_choice) - 1])
 
 def open_alert(alert):
-    clear_screen()
-    print(render_alert_detail(alert))
-    pause()
+    _show_record(render_alert_detail, alert, "Full alert details")
 
 def view_alerts():
     clear_screen()

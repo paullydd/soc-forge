@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Callable, Iterable
 
 from soc_forge.detection_lab import DetectionLabResult, DetectionLabService
-from soc_forge.menus.rule_explainability import render_rule_explanation
+from soc_forge.menus.rule_explainability import show_rule_explanation
 from soc_forge.rule_explainability import RuleExplanationService
 from soc_forge.ui.terminal import (
     render_application_header,
@@ -331,11 +331,5 @@ class DetectionLabConsoleController:
                 )
                 self.pause()
                 continue
-            while True:
-                self.screen()
-                self.output(render_rule_explanation(explanation))
-                back = self.input("[0] Back: ").strip()
-                if back == "0":
-                    break
-                self.output(render_error("Invalid option."))
-                self.pause()
+            show_rule_explanation(explanation, read=self.input, output=self.output,
+                                  clear=self.screen, pause=self.pause)

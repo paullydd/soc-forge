@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from soc_forge.ui.screen import screen_output
+from soc_forge.ui.screen import screen_output, show_detail
 from soc_forge.attack_activity import (
     AttackActivitySummary, AttackTacticActivity, AttackTechniqueActivity,
 )
@@ -98,7 +98,7 @@ def render_techniques(summary: AttackActivitySummary, *, width=None,
 
 
 def render_technique_detail(technique: AttackTechniqueActivity, *, width=None,
-                            ansi=None, unicode=True):
+                            ansi=None, unicode=True, brief=False):
     resolved = resolve_terminal_width(width)
     detail = render_panel(render_metadata((
         ("Technique", technique.technique_key),
@@ -113,6 +113,8 @@ def render_technique_detail(technique: AttackTechniqueActivity, *, width=None,
         ("Investigations", technique.investigation_count),
     ), width=resolved - 4, ansi=ansi), title="TECHNIQUE ACTIVITY",
         width=resolved, ansi=ansi, unicode=unicode)
+    if brief:
+        return _screen((detail,), width=resolved, ansi=ansi, unicode=unicode)
     investigations = render_panel((
         *(technique.investigation_ids or (
             render_empty_state("No durable Investigation membership.",
@@ -180,7 +182,7 @@ class AttackActivityConsoleController:
             "\nTechnique number for detail, or Enter to go back: "
         ).strip()
         if value.isdigit() and 1 <= int(value) <= len(summary.techniques):
-            self.screen_output(render_technique_detail(
-                summary.techniques[int(value) - 1]
-            ))
-            self.input_func("\nPress Enter to go back...")
+            technique = summary.techniques[int(value) - 1]
+            show_detail(lambda: render_technique_detail(technique, brief=True),
+                        lambda: render_technique_detail(technique),
+                        read=self.input_func, output=self.screen_output)

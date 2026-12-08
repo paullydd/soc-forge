@@ -110,7 +110,7 @@ def test_console_detail_edit_noop_and_relationship_drilldowns(tmp_path):
     controller.input = ScriptedInput((
         "3", "FIND-001",
         "1", "", "", "", "", "", "n", "", "", "",
-        "2", "3", "4", "0",
+        "2", "3", "4", "6", "0",
         "0",
     ))
     values[6].clear()

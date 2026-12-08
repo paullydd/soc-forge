@@ -444,6 +444,7 @@ def render_finding_detail(
     *,
     width: int | None = None,
     ansi: bool | None = None,
+    brief: bool = False,
 ) -> str:
     resolved = resolve_terminal_width(width)
     rows = [
@@ -470,13 +471,19 @@ def render_finding_detail(
                 ("Superseded at", finding.superseded_at or "None"),
             )
         )
-    body = list(render_metadata(rows, width=resolved - 4, ansi=ansi))
+    body = list(render_metadata(rows[:5] if brief else rows, width=resolved - 4, ansi=ansi))
     body.extend(_wrapped(f"Title: {finding.title}", resolved - 4))
-    body.extend(_wrapped(f"Conclusion: {finding.conclusion}", resolved - 4))
-    for limitation in finding.limitations:
-        body.extend(_wrapped(f"Limitation: {limitation}", resolved - 4))
-    if not finding.limitations:
-        body.append("Limitations: None")
+    conclusion = _wrapped(f"Conclusion: {finding.conclusion}", resolved - 4)
+    if brief:
+        body.extend(conclusion[:3])
+        if len(conclusion) > 3:
+            body.append("See full details for the rest.")
+    else:
+        body.extend(conclusion)
+        for limitation in finding.limitations:
+            body.extend(_wrapped(f"Limitation: {limitation}", resolved - 4))
+        if not finding.limitations:
+            body.append("Limitations: None")
     return "\n".join(
         (
             render_warning(

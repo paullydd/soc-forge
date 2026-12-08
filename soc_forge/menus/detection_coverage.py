@@ -14,7 +14,7 @@ from soc_forge.detection_engineering import (
     RuleCatalogEntry,
 )
 from soc_forge.menus.detection_engineering import render_rule_detail
-from soc_forge.menus.rule_explainability import render_rule_explanation
+from soc_forge.menus.rule_explainability import show_rule_explanation
 from soc_forge.rule_explainability import RuleExplanationService
 from soc_forge.ui.terminal import (
     render_application_header,
@@ -512,12 +512,17 @@ class DetectionCoverageConsoleController:
             entry = entries[numbered[int(choice) - 1]]
             while True:
                 self.screen()
-                self.output(render_rule_detail(entry))
+                self.output(render_rule_detail(entry, brief=True))
                 action = self.input(
-                    "[1] Explain Rule  [0] Back: "
+                    "[1] Explain Rule  [2] Full details\n[0] Back: "
                 ).strip()
-                if action == "0":
+                if action in ("", "0"):
                     break
+                if action == "2":
+                    self.screen()
+                    self.output(render_rule_detail(entry))
+                    self.pause()
+                    continue
                 if action != "1":
                     self.output(render_error("Invalid rule action."))
                     self.pause()
@@ -534,10 +539,5 @@ class DetectionCoverageConsoleController:
                     )
                     self.pause()
                     continue
-                while True:
-                    self.screen()
-                    self.output(render_rule_explanation(explanation))
-                    if self.input("[0] Back: ").strip() == "0":
-                        break
-                    self.output(render_error("Invalid option."))
-                    self.pause()
+                show_rule_explanation(explanation, read=self.input, output=self.output,
+                                      clear=self.screen, pause=self.pause)

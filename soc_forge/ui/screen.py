@@ -31,3 +31,19 @@ def begin_screen(_title: str) -> None:
 def end_screen(message: str = "Press Enter to return...") -> None:
     footer()
     input(f"\n{message}")
+
+def show_detail(brief, full, *, read, output, pause=None, label="Full details"):
+    """Open a read-only brief and reveal the complete record on request."""
+    output(brief())
+    while True:
+        choice = read(f"\n[1] {label}\nEnter to return: ").strip()
+        if choice in ("", "0"):
+            return
+        if choice == "1":
+            output(full())
+            if pause is None:
+                read("\nPress Enter to return...")
+            else:
+                pause()
+            return
+        output("Invalid option.")

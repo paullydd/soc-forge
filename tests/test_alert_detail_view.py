@@ -31,6 +31,7 @@ def test_open_alert_clears_displays_and_pauses_once(monkeypatch, capsys):
     monkeypatch.setenv("NO_COLOR", "1")
     calls = []
     monkeypatch.setattr(analyst_console, "clear_screen", lambda: calls.append("clear"))
+    monkeypatch.setattr("builtins.input", lambda _prompt: "1")
 
     def pause():
         calls.append("pause")
@@ -40,7 +41,7 @@ def test_open_alert_clears_displays_and_pauses_once(monkeypatch, capsys):
 
     analyst_console.open_alert({})
 
-    assert calls == ["clear", "pause"]
+    assert calls == ["clear", "clear", "pause"]
 
 
 def test_view_alerts_wraps_rows_and_opens_selected_alert(monkeypatch, capsys):

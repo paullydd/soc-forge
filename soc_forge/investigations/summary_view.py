@@ -393,6 +393,7 @@ def render_investigation_summary(
     *,
     width: int | None = None,
     ansi: bool | None = None,
+    brief: bool = False,
 ) -> str:
     resolved = resolve_terminal_width(width)
     parts = [
@@ -406,9 +407,16 @@ def render_investigation_summary(
             width=resolved,
             ansi=ansi,
         ))
+    groups = SUMMARY_DRILLDOWN_GROUPS
+    if brief:
+        groups = (*groups, ("DETAILS", (("7", "Full Investigation Summary"),)))
+    menu = render_grouped_menu(groups, back_option=("0", "Back"), width=resolved, ansi=ansi)
+    state = render_summary_state(summary, width=resolved, ansi=ansi)
+    if brief:
+        return "\n\n".join((*parts, state, menu))
     parts.extend((
         render_analyst_assessment(summary, width=resolved, ansi=ansi),
-        render_summary_state(summary, width=resolved, ansi=ansi),
+        state,
         render_machine_context(summary, width=resolved, ansi=ansi),
         render_evidence(summary, width=resolved, ansi=ansi),
         render_hypotheses(summary, width=resolved, ansi=ansi),
@@ -417,6 +425,6 @@ def render_investigation_summary(
         render_response_actions(summary, width=resolved, ansi=ansi),
         render_timeline(summary, width=resolved, ansi=ansi),
         render_limitations(summary, width=resolved, ansi=ansi),
-        render_grouped_menu(SUMMARY_DRILLDOWN_GROUPS, back_option=("0", "Back"), width=resolved, ansi=ansi),
+        menu,
     ))
     return "\n\n".join(parts)

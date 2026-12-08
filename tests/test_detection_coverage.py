@@ -342,7 +342,7 @@ def test_overview_attack_counts_match_authoritative_coverage_projection():
 
 def test_coverage_drilldown_reuses_rule_explainability():
     outputs = []
-    choices = iter(("2", "1", "1", "0", "0", "0", "0"))
+    choices = iter(("2", "1", "1", "1", "0", "0", "0"))
     controller = _controller(choices, outputs)
 
     controller.run_coverage()

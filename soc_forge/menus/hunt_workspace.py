@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from soc_forge.ui.screen import screen_output
+from soc_forge.ui.screen import screen_output, show_detail
 from soc_forge.menus.entity_explorer import render_entity_result
 from soc_forge.menus.temporal_analysis import render_temporal
 from soc_forge.ui.terminal import (
@@ -65,7 +65,7 @@ def render_existing_hunts(summary, *, width=None, ansi=None, unicode=True):
                    width=width, ansi=ansi, unicode=unicode)
 
 
-def render_hunt_detail(hunt, *, width=None, ansi=None, unicode=True):
+def render_hunt_detail(hunt, *, width=None, ansi=None, unicode=True, brief=False):
     width = resolve_terminal_width(width)
     detail = render_panel(render_metadata((
         ("Hunt ID", hunt.hunt_id), ("Title", hunt.title),
@@ -78,6 +78,8 @@ def render_hunt_detail(hunt, *, width=None, ansi=None, unicode=True):
         ("ATT&CK", ", ".join(hunt.techniques) or "None explicit"),
     ), width=width - 4, ansi=ansi), title="HUNT DETAIL",
         width=width, ansi=ansi, unicode=unicode)
+    if brief:
+        return _screen((detail,), width=width, ansi=ansi, unicode=unicode)
     entities = tuple(f"{key}: {value}" for key, value in hunt.entities) or (
         "No structured entities.",)
     return _screen((detail, render_panel(entities, title="STRUCTURED ENTITIES",
@@ -130,15 +132,17 @@ class HuntWorkspaceConsoleController:
                 self.screen_output(render_existing_hunts(summary))
                 value = self.input_func("\nHunt number for detail, or Enter to go back: ").strip()
                 if value.isdigit() and 1 <= int(value) <= len(summary.hunts):
-                    self.screen_output(render_hunt_detail(summary.hunts[int(value) - 1]))
-                    self.input_func("\nPress Enter to go back...")
+                    hunt = summary.hunts[int(value) - 1]
+                    show_detail(lambda: render_hunt_detail(hunt, brief=True),
+                                lambda: render_hunt_detail(hunt),
+                                read=self.input_func, output=self.screen_output)
             elif choice == "2":
                 kind = self.input_func("\nEntity type (host/user/ip/process): ").strip()
                 value = self.input_func("\nExact entity value: ").strip()
-                self.screen_output(render_entity_result(
-                    self.service.entity_hunt(kind, value)
-                ))
-                self.input_func("\nPress Enter to go back...")
+                result = self.service.entity_hunt(kind, value)
+                show_detail(lambda: render_entity_result(result, brief=True),
+                            lambda: render_entity_result(result),
+                            read=self.input_func, output=self.screen_output)
             elif choice == "3":
                 value = self.input_func("\nTechnique ID: ").strip()
                 mode, rows = self.service.technique_hunt(value)
@@ -146,10 +150,10 @@ class HuntWorkspaceConsoleController:
                 self.input_func("\nPress Enter to go back...")
             elif choice == "4":
                 value = self.input_func("\nInvestigation ID: ").strip()
-                self.screen_output(render_temporal(
-                    self.service.investigation_hunt(value),
-                    label=f"Hunt view filtered to {value}",
-                ))
-                self.input_func("\nPress Enter to go back...")
+                result = self.service.investigation_hunt(value)
+                label = f"Hunt view filtered to {value}"
+                show_detail(lambda: render_temporal(result, label=label, brief=True),
+                            lambda: render_temporal(result, label=label),
+                            read=self.input_func, output=self.screen_output, label="Full activity")
             else:
                 self.output_func("ERROR: Invalid option.")

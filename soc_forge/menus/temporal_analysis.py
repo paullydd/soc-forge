@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from soc_forge.ui.screen import screen_output
+from soc_forge.ui.screen import screen_output, show_detail
 from soc_forge.ui.terminal import (
     render_application_header, render_badge, render_breadcrumb,
     render_message_block, render_metadata, render_panel, resolve_terminal_width,
@@ -32,7 +32,7 @@ def render_temporal_menu(*, width=None, ansi=None, unicode=True):
 
 
 def render_temporal(result, *, recent=False, label=None, width=None,
-                    ansi=None, unicode=True):
+                    ansi=None, unicode=True, brief=False):
     width = resolve_terminal_width(width)
     state = render_panel(render_metadata((
         ("Mode", render_badge("summary_mode", result.mode, ansi=ansi)),
@@ -48,6 +48,9 @@ def render_temporal(result, *, recent=False, label=None, width=None,
         width=width, ansi=ansi, unicode=unicode)
     entries = tuple(reversed(result.entries[-10:])) if recent else result.entries
     rows = []
+    if brief and len(entries) > 3:
+        rows.append(f"Showing 3 of {len(entries)} timed entries.")
+        entries = entries[:3]
     for row in entries:
         rows.extend((
             f"{row.timestamp} [{row.attribution.upper()}] {row.source_type.upper()}",
@@ -62,7 +65,7 @@ def render_temporal(result, *, recent=False, label=None, width=None,
     panels = [state, render_panel(rows, title=(
         "RECENT ACTIVITY" if recent else "CHRONOLOGICAL ACTIVITY"
     ), width=width, ansi=ansi, unicode=unicode)]
-    if result.untimed_entries:
+    if result.untimed_entries and not brief:
         untimed = tuple(
             f"[{row.attribution.upper()}] {row.source_type.upper()} {row.source_id} | "
             f"{row.title} | Investigation: {row.investigation_id or 'None'}"
@@ -128,5 +131,6 @@ class TemporalAnalysisConsoleController:
                 self.output_func("ERROR: Invalid option.")
 
     def _show(self, result, *, recent=False, label=None):
-        self.screen_output(render_temporal(result, recent=recent, label=label))
-        self.input_func("\nPress Enter to go back...")
+        show_detail(lambda: render_temporal(result, recent=recent, label=label, brief=True),
+                    lambda: render_temporal(result, recent=recent, label=label),
+                    read=self.input_func, output=self.screen_output, label="Full activity")
