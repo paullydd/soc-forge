@@ -116,6 +116,22 @@ def load_receipt(kind: str = "") -> dict:
     ) else {}
 
 
+def record_test_run(receipt: dict, kind: str) -> None:
+    if kind == "full":
+        if receipt["result"] == "INTERRUPTED":
+            # Preserve a completed result recorded by an older dashboard.
+            previous = load_receipt("full")
+            if previous and previous["result"] != "INTERRUPTED" and not load_receipt("full-completed"):
+                save_receipt(previous, "full-completed")
+            if previous.get("result") == "PASSED" and not load_receipt("full-passed"):
+                save_receipt(previous, "full-passed")
+        else:
+            save_receipt(receipt, "full-completed")
+            if receipt["result"] == "PASSED":
+                save_receipt(receipt, "full-passed")
+    save_receipt(receipt, kind)
+
+
 CHECK_MARKERS = {".": "✓", "F": "×", "s": "–", "E": "!"}
 CHECK_OUTCOMES = (
     ("passed", "passed"), ("failed", "failed"), ("error", "error"),
@@ -220,7 +236,7 @@ def run_tests(args: list[str]) -> int:
     elapsed = monotonic() - started
     minutes, centiseconds = divmod(round(elapsed * 100), 6000)
     wall_time = f"{minutes}:{centiseconds / 100:05.2f}"
-    save_receipt({
+    record_test_run({
         "result": "PASSED" if code == 0 else "INTERRUPTED" if code == 130 else f"EXIT {code}",
         "scope": scope,
         "elapsed": wall_time,
@@ -294,6 +310,10 @@ def test_panel(console: Console, snapshot: tuple[str, str]) -> Panel:
             ("  Tested", f"{receipt['commit'] or 'Unknown'} · {finished}"),
             ("  Status", freshness(receipt, snapshot)),
         ])
+        if kind == "full" and receipt["result"] != "PASSED":
+            passed = load_receipt("full-passed")
+            if passed:
+                rows.append(("  Last pass", f"{passed['commit'] or 'Unknown'} · {freshness(passed, snapshot)}"))
     return status_panel(console, "TEST READINESS", rows, "bright_cyan")
 
 
@@ -347,7 +367,9 @@ def preflight() -> int:
         check("Commit whitespace", ["git", "--no-optional-locks", "diff", "--check", f"{upstream}...HEAD", "--"],
               "Review git diff --check @{upstream}...HEAD and fix the reported whitespace issues.")
 
-    receipt = load_receipt("full")
+    latest = load_receipt("full")
+    interrupted = latest.get("result") == "INTERRUPTED"
+    receipt = load_receipt("full-completed") if interrupted else latest
     snapshot = checkout_snapshot()
     if start != snapshot:
         rows.append(("Full suite", "UNVERIFIED · checkout changed during preflight"))
@@ -359,6 +381,8 @@ def preflight() -> int:
         rows.append(("Full suite", result))
         next_steps.append("Run soc test --compact on the commit you intend to push.")
 
+    if interrupted:
+        rows.append(("Latest attempt", "INTERRUPTED"))
     rows.extend(("Next" if index == 0 else "", step) for index, step in enumerate(next_steps))
     verdict = "NEEDS ATTENTION" if next_steps else "READY FOR REVIEW"
     rows.insert(0, ("Status", verdict))

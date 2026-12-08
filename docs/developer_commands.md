@@ -57,7 +57,10 @@ The dashboard keeps the latest full-suite and focused runs separately. A
 result matches the checkout when its starting commit, staged changes, unstaged
 changes, and non-ignored untracked file contents still match. Older results
 without a snapshot are unverified unless their commit already differs. Runs
-with extra pytest arguments are recorded as focused selections.
+with extra pytest arguments are recorded as focused selections. The dashboard
+keeps the latest full-suite attempt and the last pass. If a rerun is interrupted,
+preflight uses the last completed result and still requires a matching checkout.
+A completed failure remains blocking.
 
 Run `soc dashboard --ci` to look up the GitHub CI run for the exact local HEAD
 and the release workflow for the latest reachable version tag. This lookup
